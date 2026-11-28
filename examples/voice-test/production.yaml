@@ -1,0 +1,33 @@
+# A longer script for auditioning a voice. Each scene is a full paragraph,
+# which gives the model more context than a single short sentence.
+# The copy is illustrative, not a researched or approved story.
+schema_version: 1
+id: voice-test
+project: storyrig-examples
+narration:
+  provider: elevenlabs
+  voice: documentary
+scenes:
+  - id: hook
+    narration: >-
+      If you've spent a summer in Los Angeles, you already know the forecast
+      is only half the story. The other half depends on where you're standing.
+    pause_after_s: 0.4
+  - id: coast
+    narration: >-
+      Near the beach, the Pacific acts like a giant air conditioner. Cool,
+      damp air drifts in overnight, and by morning a low gray blanket of cloud
+      is sitting over the coast. Locals call it June Gloom, though it rarely
+      checks the calendar.
+    pause_after_s: 0.4
+  - id: inland
+    narration: >-
+      Drive inland, and things change fast. The hills block that ocean air,
+      the clouds burn away, and the valleys heat up under a clear sky. It can
+      feel like you've crossed into a different season without ever leaving
+      the city.
+    pause_after_s: 0.4
+  - id: outro
+    narration: >-
+      So the next time someone asks what the weather's like in L.A., the
+      honest answer is a question. Which part?
