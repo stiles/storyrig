@@ -8,7 +8,7 @@ It is not a video editor. Your project keeps its own visuals and rendering pipel
 
 ## Status
 
-Phases 1 and 2 (narration, captions and timeline) are implemented. See [PLANNING.md](PLANNING.md) for the full roadmap.
+Phases 1 to 3 (narration, captions, timeline and the agent skill) are implemented. See [PLANNING.md](PLANNING.md) for the full roadmap.
 
 | Command | Status |
 | --- | --- |
@@ -76,7 +76,7 @@ scenes:
 
 Scene fields:
 
-- `narration`: the approved script text. `spoken_text` optionally replaces it for synthesis, for pronunciation fixes. `display_text` optionally replaces it in captions.
+- `narration`: the approved script text. `spoken_text` optionally replaces it for synthesis, for pronunciation fixes; captions still show `narration`. `display_text` optionally sets the caption text explicitly.
 - `pause_after_s`: silence after the scene. `duration_s`: length of a silent scene.
 - `visual`, `notes`, `sources`: carried for your renderer and your records.
 
@@ -129,7 +129,7 @@ Writes `captions.srt`, `captions.vtt` and `captions.json` from the narration alr
 
 Presets control the shape. `editorial` (the default) is two lines of up to 32 characters; `compact` is one line of up to 18. Set `captions.preset` in the manifest, override with `captions.max_line_chars` and `captions.max_lines`, or define your own presets under `captions:` in config.
 
-When a scene has `display_text`, captions show it in place of the spoken words. Matching words keep their own timing. A phrase that differs, such as "Feel Like LA dot com" shown as "FeelLikeLA.com", is timed as one unit across the spoken words it replaces, and the command warns you to review it.
+When a scene has `spoken_text` or `display_text`, captions show the written form in place of the spoken words. Matching words keep their own timing. A phrase that differs, such as "Feel Like LA dot com" shown as "FeelLikeLA.com", is timed as one unit across the spoken words it replaces, and the command warns you to review it.
 
 ## Timeline
 
@@ -181,6 +181,31 @@ Audio and alignment are stored together in a content-addressed cache keyed by pr
 
 Only failures where the request certainly was not processed (rate limiting, connection refused) are retried, once. A timeout or server error mid-request may have been billed, so Storyrig stops and tells you rather than retrying.
 
+## Using it from another project
+
+Storyrig does not draw or render. A project keeps its own visuals and video pipeline, keeps a `production.yaml` beside its story, and reads `timeline.json` to learn when each scene starts.
+
+- **Slides or stills:** hold each scene's image from its `start_frame` to its `end_frame`, with `narration.wav` as the audio track.
+- **Animated charts or maps:** start each scene's animation at its `start_ms` and trigger reveals from the word timing.
+
+The first consumer is a slide-video pipeline that already cut slides to recorded voice takes. Its Storyrig support is one small function that turns the timeline into a single take with a cue at each scene start; nothing else in that pipeline changed. [skills/storyrig/REFERENCE.md](skills/storyrig/REFERENCE.md#connecting-a-renderer) describes the pattern.
+
+## Agent skill
+
+[skills/storyrig/](skills/storyrig/) holds a portable skill that teaches a coding agent the workflow: inspect the project, propose a story, write and validate a manifest, get approval before any paid synthesis, then drive visuals from the timeline. It is two Markdown files, `SKILL.md` and `REFERENCE.md`, and needs the `storyrig` command installed.
+
+Agents discover skills in different places, so install it for the one you use:
+
+- **Claude Code:** link the folder into your personal skills, or into `.claude/skills/` in a project.
+
+  ```bash
+  ln -s "$(pwd)/skills/storyrig" ~/.claude/skills/storyrig
+  ```
+
+- **Other agents:** check the agent's documentation for where it loads skills or instructions. If it has no skill directory, reference `skills/storyrig/SKILL.md` from the project's agent instructions file, such as `AGENTS.md`.
+
+Everything the skill describes can also be done by hand with the CLI.
+
 ## Python API
 
 The CLI and the Python API call the same functions.
@@ -218,6 +243,7 @@ The key is read from the environment or from a `.env` file at the repository roo
 - Each scene is synthesized independently, so prosody can differ slightly across scene boundaries.
 - Words are split on whitespace, so languages written without spaces produce one long word per phrase.
 - `narration.mp3` carries a few tens of milliseconds of encoder padding at the end. `narration.wav` matches the timeline exactly.
+- Storyrig does not burn captions into video or mix music.
 - No rendering yet: `timeline.json` and the caption files are for your own renderer (Phase 4 adds FFmpeg assembly).
 - Output files from scenes removed from a manifest are reported but not deleted.
 - There is no approval lock on outputs yet. A changed scene replaces its output file, and the replacement is listed in the build report warnings.

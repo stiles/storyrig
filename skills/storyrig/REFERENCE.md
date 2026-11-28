@@ -1,0 +1,159 @@
+# Storyrig reference
+
+## Manifest
+
+A production is one YAML file, by convention `production.yaml`, kept in the consuming project. Paths in it resolve relative to the manifest. Unknown keys are rejected.
+
+```yaml
+schema_version: 1
+id: la-fall-heat            # letters, digits, hyphens, underscores
+project: tiktoks            # optional label
+video: {width: 1080, height: 1920, fps: 30}   # these are the defaults
+narration:
+  provider: elevenlabs
+  voice: documentary        # a preset alias; `storyrig doctor` lists them
+captions:
+  preset: editorial         # or `compact`; or set max_line_chars / max_lines
+scenes:
+  - id: cover
+    narration: October isn't fall here. It's one of the hottest months of the year.
+    visual: slides/01-cover.png
+    pause_after_s: 0.6
+  - id: this-summer
+    narration: On Sept. 9, it hit 99 at LAX.
+    spoken_text: On September 9, it hit 99 at L-A-X.
+    visual: slides/04-summer.png
+    sources: ["NOAA, via the Regional Climate Centers' ACIS"]
+    notes: Recheck after a data refresh.
+  - id: beat
+    duration_s: 0.8         # a silent scene: no narration, explicit length
+```
+
+| Scene field | Purpose |
+| --- | --- |
+| `id` | Unique. Names the scene's audio file and its entry in the timeline. |
+| `narration` | The approved script text. Shown in captions. |
+| `spoken_text` | Sent to the voice instead of `narration`, to fix pronunciation. Captions still show `narration`. |
+| `display_text` | Explicit caption text, when it should differ from both. |
+| `visual` | Path to the image or clip for this scene. Carried into the timeline. |
+| `pause_after_s` | Silence after the scene. Half a second or so reads as a slide change. |
+| `duration_s` | Length of a silent scene. Not allowed with `narration`. |
+| `notes`, `sources` | Editorial record. Never spoken. |
+
+Other `narration` keys: `voice_id` (explicit provider voice), `model`, `output_format`, `language_code`, `seed`, `settings`, `pronunciation_dictionaries`.
+
+## Writing the script
+
+The model is a data story told one chart at a time: a cover that makes a claim worth arguing with, then a scene per chart.
+
+- Open on the viewer's experience, then the claim. "If you're in LA and wondering why it still feels like summer, it's because it basically is."
+- One chart, one point. Orient first ("Each bar is one day at LAX"), then give the finding.
+- Move from the normal pattern, to the twist, to this year's numbers, to where it ranks, to why it felt that way.
+- Say numbers the way people do. Lists of years or figures are fine when the chart shows them too.
+- Use contractions and plain words. Read every line aloud.
+- A scene of 25 to 60 words runs roughly 10 to 25 seconds. Very short scenes sound less natural when synthesized.
+- Write abbreviations the way the publication styles them and put the pronunciation in `spoken_text`.
+
+## Voices and configuration
+
+A voice preset maps an alias to a provider voice ID and settings. Layers, later wins: built-in presets, user `config.yaml` (path shown by `storyrig doctor`), `storyrig.yaml` beside the manifest, then the manifest's `narration` block.
+
+```yaml
+# storyrig.yaml
+voices:
+  documentary:
+    voice_id: your-voice-id
+    settings: {stability: 0.7, similarity_boost: 0.8}
+```
+
+Changing a voice or its settings changes the cache key, so every scene is synthesized again. Only use voices the user is authorized to use.
+
+`ELEVENLABS_API_KEY` is read from the environment, a `.env` beside the manifest, or a `.env` in the user config directory.
+
+## Commands
+
+| Command | Cost | Notes |
+| --- | --- | --- |
+| `storyrig doctor` | Free | Checks FFmpeg, the key, config and voices. |
+| `storyrig validate M` | Free | Schema check; warns about missing visuals. |
+| `storyrig narrate M --dry-run` | Free | Per-scene cache status and billable characters. |
+| `storyrig narrate M` | Paid on misses | One request per uncached scene. |
+| `storyrig narrate M --offline` | Free | Fails if anything is uncached. |
+| `storyrig narrate M --regenerate ID` | Paid | A new take for one scene. `--force` redoes all. |
+| `storyrig captions M` | Free | Needs a current narration. |
+| `storyrig timeline M` | Free | Needs a current narration. |
+
+All take `--output-dir DIR` (default `output/` beside the manifest). A failed command exits nonzero and says what to do next. If a request may have been billed but failed, Storyrig does not retry; tell the user rather than rerunning.
+
+## Output files
+
+```text
+output/
+├── scenes/<id>.mp3              provider audio per scene
+├── scenes/<id>.alignment.json   character timing, seconds
+├── narration.wav                all scenes and pauses, lossless; matches the timeline exactly
+├── narration.mp3                the same, for listening and upload
+├── narration.json               scene offsets in integer milliseconds
+├── captions.srt / .vtt / .json  cues; the JSON has per-word timing
+├── timeline.json                what a renderer reads
+└── build-report.json            settings, cache hits, usage, warnings
+```
+
+## Timeline
+
+Times are integer milliseconds from the start of `narration.wav`. End frames are exclusive.
+
+```json
+{
+  "video": {"width": 1080, "height": 1920, "fps": 30.0},
+  "audio": {"file": "narration.mp3", "master": "narration.wav", "duration_ms": 41231},
+  "duration_ms": 41231,
+  "duration_frames": 1237,
+  "scenes": [
+    {
+      "id": "hook", "kind": "narrated",
+      "start_ms": 0, "end_ms": 7691, "audio_end_ms": 7291, "pause_after_ms": 400,
+      "start_frame": 0, "end_frame": 231, "duration_frames": 231,
+      "visual": "assets/la-map.png",
+      "words": [{"text": "If", "start_ms": 0, "end_ms": 139}],
+      "captions": [1, 2, 3]
+    }
+  ],
+  "captions": [
+    {"index": 1, "scene": "hook", "start_ms": 0, "end_ms": 1974,
+     "lines": ["If you've spent a", "summer in Los Angeles,"],
+     "start_frame": 0, "end_frame": 59, "words": []}
+  ]
+}
+```
+
+A scene's slot runs from `start_ms` to `end_ms` and includes the pause after it, so each scene ends exactly where the next begins. `audio_end_ms` is where its speech stops.
+
+## Connecting a renderer
+
+Give the renderer two things: `narration.wav` as the audio track, and each scene's start time as the moment its visual appears.
+
+- **Slides or stills:** hold scene N's image from its `start_frame` to its `end_frame`. Bringing each slide up a fraction of a second before its line (0.25 s works) feels more natural than a cut exactly on the word.
+- **Animated charts or maps:** start the scene's animation at `start_ms` and trigger each reveal at the `start_ms` of the word that names it.
+- **Burned-in captions:** use `captions` from the timeline, or `captions.json` for word-by-word highlighting.
+
+Keep the reader small: parse `timeline.json`, check `schema_version` is 1 and check the scene count matches the visuals. Do not copy Storyrig code into the project.
+
+### Worked example: a slide-video pipeline
+
+The `tiktoks` project renders one PNG per slide and already cut slides to recorded voice takes using a cue time per slide. Its Storyrig source is a short function that returns one take, `narration.wav`, with a cue at every scene's `start_ms / 1000`. Everything downstream (lead-in, loudness, encoding) was left alone:
+
+```bash
+storyrig narrate  content/stories/<slug>/production.yaml -o content/stories/<slug>/voice/storyrig
+storyrig timeline content/stories/<slug>/production.yaml -o content/stories/<slug>/voice/storyrig
+uv run tiktoks voiceover build --config content/stories/<slug>/voiceover.yaml --storyrig
+```
+
+That build stops if the script in the project's own config and the Storyrig narration differ, so the two cannot drift apart.
+
+## Limits
+
+- ElevenLabs is the only provider.
+- Each scene is synthesized on its own, so tone can shift slightly between scenes. A new take of one scene (`--regenerate`) is the fix.
+- Word timing splits on spaces; languages written without spaces get one long word per phrase.
+- Storyrig does not render video.

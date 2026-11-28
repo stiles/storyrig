@@ -1,6 +1,6 @@
 # Agent notes for Storyrig
 
-Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and phases. Phases 1 and 2 (narration, captions, timeline) are implemented; do not build later phases unless asked.
+Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and phases. Phases 1 to 3 (narration, captions, timeline, agent skill) are implemented; do not build later phases unless asked.
 
 ## Rules
 
@@ -34,5 +34,6 @@ uv run storyrig doctor
 - `src/storyrig/timeline.py`: renderer-neutral timeline and frame conversion
 - `src/storyrig/cli.py`: Typer CLI
 - `src/storyrig/presets/`: built-in presets, packaged with the wheel
+- `skills/storyrig/`: the agent skill for consuming projects. Update it when commands, manifest fields or the timeline format change.
 
 Anything that changes synthesized audio must be part of `SynthesisRequest.cache_payload()`. Bump `CACHE_SCHEMA_VERSION` if the meaning of a cache entry changes.

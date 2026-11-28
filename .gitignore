@@ -11,3 +11,7 @@ build/
 !.env.example
 output/
 .DS_Store
+
+# Reference videos and renders are not versioned.
+*.mp4
+*.mov

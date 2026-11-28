@@ -28,7 +28,11 @@ DEFAULT_PRESET = "editorial"
 _SENTENCE_END = (".", "!", "?", "…")
 _CLAUSE_END = (",", ";", ":", "—", "–")
 _CLOSERS = "\"'”’)]»"
-_ABBREVIATIONS = {"mr.", "mrs.", "ms.", "dr.", "st.", "vs.", "jr.", "sr.", "no.", "mt.", "ft."}
+_ABBREVIATIONS = {
+    *("mr.", "mrs.", "ms.", "dr.", "st.", "vs.", "jr.", "sr.", "no.", "mt.", "ft."),
+    # AP-style month abbreviations, as in "Sept. 9".
+    *("jan.", "feb.", "aug.", "sept.", "sep.", "oct.", "nov.", "dec."),
+}
 
 
 @dataclass(frozen=True)
@@ -230,12 +234,17 @@ def build_cues(
             continue
         scene_id, offset, scene_end = scene["id"], scene["start_ms"], scene["end_ms"]
         words = words_from_alignment(alignments[scene_id])
-        if scene.get("display_text"):
-            units, exact = map_display_text(words, scene["display_text"])
+        # Captions show the written form: display_text if given, otherwise the
+        # narration whenever spoken_text respells it for pronunciation.
+        written = scene.get("display_text")
+        if not written and scene.get("spoken_text") != scene.get("text"):
+            written = scene.get("text")
+        if written:
+            units, exact = map_display_text(words, written)
             if not exact:
                 warnings.append(
-                    f"scene '{scene_id}': display_text does not match the spoken words one to "
-                    "one; differing phrases are timed as single units. Review these captions."
+                    f"scene '{scene_id}': the caption text does not match the spoken words one "
+                    "to one; differing phrases are timed as single units. Review these captions."
                 )
         else:
             units = words

@@ -279,3 +279,22 @@ def test_srt_and_vtt_formatting_details():
         "WEBVTT\n\n1\n01:02:03.004 --> 01:02:05.050\nQ&amp;A &lt;live&gt;\nsecond line\n"
     )
     assert to_srt([]) == "" and to_vtt([]) == "WEBVTT\n"
+
+
+def test_captions_show_the_narration_when_spoken_text_respells_it(write_manifest, fake_provider):
+    path = write_manifest(
+        """
+        schema_version: 1
+        id: demo
+        narration: {voice: test}
+        scenes:
+          - id: a
+            narration: On Sept. 9, it hit 99 at LAX.
+            spoken_text: On September 9, it hit 99 at L-A-X.
+        """
+    )
+    narrate(path, provider=fake_provider)
+    result = write_captions(path)
+    assert fake_provider.requests[0].text == "On September 9, it hit 99 at L-A-X."
+    assert "On Sept. 9, it hit 99 at LAX." in read(path, "captions.srt")
+    assert result["warnings"] == []  # same word count, so timing maps one to one
