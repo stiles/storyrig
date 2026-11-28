@@ -94,7 +94,7 @@ Unknown keys, duplicate scene IDs, invalid dimensions, negative pauses and unkno
 ```bash
 storyrig narrate production.yaml [--output-dir DIR] [--dry-run] [--offline]
                                  [--force] [--regenerate SCENE_ID ...]
-                                 [--replace-approved]
+                                 [--replace-approved] [--prune]
 ```
 
 Storyrig makes one request per narrated scene. Editing one scene regenerates only that scene.
@@ -102,6 +102,7 @@ Storyrig makes one request per narrated scene. Editing one scene regenerates onl
 - `--dry-run` lists each scene as cached or not, and totals the billable input characters. It makes no synthesis request. Storyrig reports characters, not dollars, because pricing depends on your plan.
 - `--offline` uses only cached audio and fails clearly on a cache miss.
 - `--force` regenerates every scene. `--regenerate SCENE_ID` regenerates one. Both are paid.
+- `--prune` deletes files in `scenes/` left by scenes you removed from the manifest. Without it they are only reported. Approved takes are kept, and the cache is never touched.
 
 ### Continuity between scenes
 
@@ -279,7 +280,6 @@ The key is read from the environment or from a `.env` file at the repository roo
 - `narration.mp3` carries a few tens of milliseconds of encoder padding at the end. `narration.wav` matches the timeline exactly.
 - Storyrig does not burn captions into video or mix music.
 - No rendering yet: `timeline.json` and the caption files are for your own renderer (Phase 4 adds FFmpeg assembly).
-- Output files from scenes removed from a manifest are reported but not deleted.
 - The approval lock covers scene audio in the output directory it was recorded in. A scene that is not approved is replaced when it changes, and the replacement is listed in the build report warnings.
 
 ## License

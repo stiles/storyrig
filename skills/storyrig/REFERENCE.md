@@ -82,6 +82,7 @@ Changing a voice or its settings changes the cache key, so every scene is synthe
 | `storyrig narrate M` | Paid on misses | One request per uncached scene. |
 | `storyrig narrate M --offline` | Free | Fails if anything is uncached. |
 | `storyrig narrate M --regenerate ID` | Paid | A new take for one scene. `--force` redoes all. |
+| `storyrig narrate M --prune` | Free when cached | Also deletes scene files left by scenes removed from the manifest. Keeps approved takes. |
 | `storyrig approve M [ID ...]` | Free | Locks the current takes (all narrated scenes by default). `--revoke` unlocks. |
 | `storyrig narrate M --replace-approved` | Paid on misses | The only way to replace an approved take. Drops its approval. User's call. |
 | `storyrig captions M` | Free | Needs a current narration. |

@@ -287,3 +287,37 @@ def test_editing_a_scene_with_context_resynthesizes_its_neighbours(write_manifes
     plan = plan_narration(write_manifest(CONTEXT_MANIFEST.replace("Third line.", "Last line.")))
     assert [s.scene.id for s in plan.to_synthesize] == ["two", "three"]
     assert [s.scene.id for s in plan.scenes if s.cached] == ["one"]
+
+
+REMOVED_OUTRO = MANIFEST.replace("  - id: outro\n    narration: Goodbye.\n", "")
+
+
+def test_prune_deletes_files_of_removed_scenes_only_when_asked(write_manifest, fake_provider):
+    path = write_manifest()
+    narrate(path, provider=fake_provider)
+    scenes = path.parent / "output" / "scenes"
+    write_manifest(REMOVED_OUTRO)
+
+    report = narrate(path, offline=True)
+    assert report["pruned"] == []
+    assert (scenes / "outro.pcm").exists()
+
+    report = narrate(path, offline=True, prune=True)
+    assert report["pruned"] == ["scenes/outro.alignment.json", "scenes/outro.pcm"]
+    assert sorted(p.name for p in scenes.iterdir()) == ["hook.alignment.json", "hook.pcm"]
+    assert not any("not part of this manifest" in w for w in report["warnings"])
+    # The cache is untouched, so restoring the scene costs nothing.
+    assert plan_narration(write_manifest()).billable_characters == 0
+
+
+def test_prune_keeps_approved_takes(write_manifest, fake_provider):
+    from storyrig.approval import approve
+
+    path = write_manifest()
+    narrate(path, provider=fake_provider)
+    approve(path, scenes=["outro"])
+    write_manifest(REMOVED_OUTRO)
+    report = narrate(path, offline=True, prune=True)
+    assert report["pruned"] == []
+    assert "kept scenes/outro.pcm: it belongs to an approved take" in report["warnings"]
+    assert (path.parent / "output" / "scenes" / "outro.pcm").exists()

@@ -174,6 +174,14 @@ def narrate_command(
             help="Allow this run to replace approved takes. Their approval is dropped.",
         ),
     ] = False,
+    prune: Annotated[
+        bool,
+        typer.Option(
+            "--prune",
+            help="Delete scene files left by scenes no longer in the manifest. "
+            "Approved takes are kept.",
+        ),
+    ] = False,
 ) -> None:
     """Synthesize narration with timing, one request per scene, using the cache."""
     try:
@@ -218,10 +226,13 @@ def narrate_command(
             regenerate=regenerate,
             offline=offline,
             replace_approved=replace_approved,
+            prune=prune,
         )
     except (ManifestError, ConfigError, NarrationError, AudioToolError) as exc:
         _fail(str(exc))
     _warn(report["warnings"])
+    for name in report["pruned"]:
+        typer.echo(f"Deleted {name}")
     typer.echo(
         f"Wrote {len(report['files']) + 1} file(s) to {report['output_dir']} "
         f"({report['total_duration_ms'] / 1000:.2f} s of narration and pauses)"

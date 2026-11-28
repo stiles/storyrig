@@ -230,6 +230,7 @@ def narrate(
     regenerate: list[str] | None = None,
     offline: bool = False,
     replace_approved: bool = False,
+    prune: bool = False,
     provider: Provider | None = None,
     config: Config | None = None,
 ) -> dict[str, Any]:
@@ -240,6 +241,8 @@ def narrate(
     every scene and ``regenerate`` names specific scene IDs; both are paid.
     A run that would replace an approved take (see ``storyrig.approval``) is
     refused unless ``replace_approved`` is set, which also drops the approval.
+    ``prune`` deletes scene files left behind by scenes no longer in the
+    manifest, except those of approved takes.
 
     Timing is counted in audio samples of the decoded PCM and converted to
     milliseconds from the running total, so rounding never accumulates.
@@ -404,10 +407,19 @@ def narrate(
     }
     files["narration.json"] = _write_atomic(out / "narration.json", _json_bytes(narration_doc))
 
+    pruned: list[str] = []
     if scenes_dir.is_dir():
         expected = {Path(name).name for name in files if name.startswith("scenes/")}
-        for stray in sorted(p.name for p in scenes_dir.iterdir() if p.name not in expected):
-            warnings.append(f"output file scenes/{stray} is not part of this manifest")
+        kept = {name for entry in approvals.values() for name in entry.get("files", [])}
+        for stray in sorted(p for p in scenes_dir.iterdir() if p.name not in expected):
+            name = f"scenes/{stray.name}"
+            if prune and stray.is_file() and name not in kept:
+                stray.unlink()
+                pruned.append(name)
+            elif prune and name in kept:
+                warnings.append(f"kept {name}: it belongs to an approved take")
+            else:
+                warnings.append(f"output file {name} is not part of this manifest")
     for scene_id in conflicts:
         del approvals[scene_id]
         warnings.append(
@@ -459,6 +471,7 @@ def narrate(
         "warnings": warnings,
         "output_dir": str(out),
         "files": files,
+        "pruned": pruned,
         "stages": {},
     }
     _write_atomic(out / "build-report.json", _json_bytes(report))
