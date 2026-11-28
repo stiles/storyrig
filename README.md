@@ -28,8 +28,9 @@ Phases 1 to 3 (narration, captions, timeline and the agent skill) are implemente
 ## Quickstart
 
 ```bash
-# Install the CLI from a checkout
-uv tool install .
+# Install the CLI
+uv tool install git+https://github.com/stiles/storyrig
+# or, from a checkout you want to edit:  uv tool install --editable .
 
 # Check tools, credentials and voice presets
 storyrig doctor
@@ -46,7 +47,7 @@ storyrig captions production.yaml            # SRT, WebVTT and word-level JSON
 storyrig timeline production.yaml            # timeline.json for your renderer
 ```
 
-During development, use `uv run storyrig ...` from the checkout. Other Python projects can depend on a pinned Git revision.
+During development, use `uv run storyrig ...` from the checkout. Other Python projects can depend on a pinned Git revision of `git+https://github.com/stiles/storyrig`.
 
 ## The manifest
 
