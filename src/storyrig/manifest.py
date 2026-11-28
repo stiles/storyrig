@@ -49,6 +49,9 @@ class Narration(_Model):
 class Captions(_Model):
     enabled: bool = True
     preset: str | None = None
+    # Optional overrides of the preset.
+    max_line_chars: int | None = Field(default=None, gt=0)
+    max_lines: int | None = Field(default=None, gt=0)
 
 
 class Scene(_Model):

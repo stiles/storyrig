@@ -47,14 +47,18 @@ def _read_yaml(path: Path) -> dict[str, Any]:
 
 
 def _builtin_presets() -> dict[str, Any]:
-    text = resources.files("storyrig").joinpath("presets/voices.yaml").read_text(encoding="utf-8")
-    return yaml.safe_load(text) or {}
+    presets = resources.files("storyrig").joinpath("presets")
+    merged: dict[str, Any] = {}
+    for name in ("voices.yaml", "captions.yaml"):
+        merged.update(yaml.safe_load(presets.joinpath(name).read_text(encoding="utf-8")) or {})
+    return merged
 
 
 @dataclass
 class Config:
     defaults: dict[str, Any] = field(default_factory=dict)
     voices: dict[str, dict[str, Any]] = field(default_factory=dict)
+    captions: dict[str, dict[str, Any]] = field(default_factory=dict)
     cache_dir: Path = field(default_factory=default_cache_dir)
     # Directories searched for a .env file, in order.
     dotenv_dirs: list[Path] = field(default_factory=list)
@@ -85,13 +89,15 @@ def load_config(project_dir: Path | None = None) -> Config:
 
     defaults: dict[str, Any] = {}
     voices: dict[str, dict[str, Any]] = {}
+    captions: dict[str, dict[str, Any]] = {}
     cache_dir: Path | None = None
     for layer in layers:
         defaults.update(layer.get("defaults") or {})
-        for alias, preset in (layer.get("voices") or {}).items():
-            if not isinstance(preset, dict):
-                raise ConfigError(f"Voice preset '{alias}' must be a mapping.")
-            voices[alias] = {**voices.get(alias, {}), **preset}
+        for kind, target in (("voices", voices), ("captions", captions)):
+            for alias, preset in (layer.get(kind) or {}).items():
+                if not isinstance(preset, dict):
+                    raise ConfigError(f"Preset '{alias}' under `{kind}` must be a mapping.")
+                target[alias] = {**target.get(alias, {}), **preset}
         if layer.get("cache_dir"):
             cache_dir = Path(str(layer["cache_dir"])).expanduser()
 
@@ -101,6 +107,7 @@ def load_config(project_dir: Path | None = None) -> Config:
     return Config(
         defaults=defaults,
         voices=voices,
+        captions=captions,
         cache_dir=cache_dir or default_cache_dir(),
         dotenv_dirs=dotenv_dirs,
     )

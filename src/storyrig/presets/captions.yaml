@@ -1,0 +1,12 @@
+# Built-in caption presets. Override or add presets under `captions:` in the
+# user config or in storyrig.yaml beside the manifest. A manifest can also set
+# captions.max_line_chars and captions.max_lines directly.
+captions:
+  # Two balanced lines, suited to vertical video.
+  editorial:
+    max_line_chars: 32
+    max_lines: 2
+  # One short line at a time, for fast word-led captions.
+  compact:
+    max_line_chars: 18
+    max_lines: 1

@@ -1,6 +1,6 @@
 # Agent notes for Storyrig
 
-Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and phases. Phase 1 (narration MVP) is implemented; do not build later phases unless asked.
+Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and phases. Phases 1 and 2 (narration, captions, timeline) are implemented; do not build later phases unless asked.
 
 ## Rules
 
@@ -10,6 +10,7 @@ Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and p
 - Do not retry a request that may have been billed.
 - Keep the CLI and the Python API on the same functions. Every command must work without an LLM.
 - Create modules only when their functionality is implemented.
+- Keep time in integer milliseconds. Derive offsets and frames from absolute positions, never by summing rounded durations.
 
 ## Commands
 
@@ -25,9 +26,12 @@ uv run storyrig doctor
 - `src/storyrig/manifest.py`: manifest schema and validation
 - `src/storyrig/config.py`: config layers, credentials, voice presets
 - `src/storyrig/providers/`: provider interface and the ElevenLabs adapter
-- `src/storyrig/alignment.py`: alignment validation
+- `src/storyrig/alignment.py`: alignment validation and word timing
 - `src/storyrig/cache.py`: content-addressed audio cache
-- `src/storyrig/narration.py`: planning, synthesis and output files
+- `src/storyrig/narration.py`: planning, synthesis, audio assembly and output files
+- `src/storyrig/audio.py`: FFmpeg and FFprobe helpers
+- `src/storyrig/captions.py`: caption segmentation, SRT, WebVTT and JSON
+- `src/storyrig/timeline.py`: renderer-neutral timeline and frame conversion
 - `src/storyrig/cli.py`: Typer CLI
 - `src/storyrig/presets/`: built-in presets, packaged with the wheel
 

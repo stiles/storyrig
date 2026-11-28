@@ -57,7 +57,7 @@ def test_narrate_end_to_end_then_offline(write_manifest, fake_provider, monkeypa
     path = write_manifest()
     result = runner.invoke(app, ["narrate", str(path)])
     assert result.exit_code == 0, result.output
-    assert "Wrote 6 file(s)" in result.output
+    assert "Wrote 8 file(s)" in result.output
     assert "1.80 s" in result.output
 
     result = runner.invoke(app, ["narrate", str(path), "--offline"])
@@ -79,3 +79,25 @@ def test_narrate_failures_exit_nonzero(write_manifest):
     result = runner.invoke(app, ["narrate", str(path), "--offline", "--force"])
     assert result.exit_code == 1
     assert "cannot be combined" in result.output
+
+
+def test_captions_and_timeline_commands(write_manifest, fake_provider, monkeypatch):
+    monkeypatch.setattr(storyrig.narration, "default_provider", lambda name, config: fake_provider)
+    path = write_manifest()
+
+    for command in ("captions", "timeline"):
+        result = runner.invoke(app, [command, str(path)])
+        assert result.exit_code == 1
+        assert "Run `storyrig narrate` first" in result.output
+
+    out = path.parent / "custom"
+    assert runner.invoke(app, ["narrate", str(path), "-o", str(out)]).exit_code == 0
+    result = runner.invoke(app, ["captions", str(path), "-o", str(out)])
+    assert result.exit_code == 0, result.output
+    assert "Wrote 2 caption(s)" in result.output
+    result = runner.invoke(app, ["timeline", str(path), "--output-dir", str(out)])
+    assert result.exit_code == 0, result.output
+    assert "3 scene(s), 2 caption(s), 1.80 s, 54 frames" in result.output
+    for name in ("captions.srt", "captions.vtt", "captions.json", "timeline.json"):
+        assert (out / name).is_file()
+    assert len(fake_provider.requests) == 2

@@ -2,20 +2,21 @@
 
 *Different stories. Same rig.*
 
-Storyrig is an open-source, local-first production toolkit for narrated videos, data stories and visual explainers. This first release is a narration and timing toolkit: it turns a script into speech with character-level timing, and caches every result so the same text is never paid for twice.
+Storyrig is an open-source, local-first production toolkit for narrated videos, data stories and visual explainers. This release is a narration and timing toolkit: it turns a script into speech, captions and a frame-accurate timeline, and caches every result so the same text is never paid for twice.
 
 It is not a video editor. Your project keeps its own visuals and rendering pipeline.
 
 ## Status
 
-Phase 1 (narration MVP) is implemented. See [PLANNING.md](PLANNING.md) for the full roadmap.
+Phases 1 and 2 (narration, captions and timeline) are implemented. See [PLANNING.md](PLANNING.md) for the full roadmap.
 
 | Command | Status |
 | --- | --- |
 | `storyrig doctor` | Available |
 | `storyrig validate` | Available |
 | `storyrig narrate` | Available |
-| `storyrig captions`, `timeline` | Planned (Phase 2) |
+| `storyrig captions` | Available |
+| `storyrig timeline` | Available |
 | `storyrig render`, `build`, `new` | Planned (Phase 4) |
 
 ## Requirements
@@ -41,6 +42,8 @@ storyrig validate production.yaml
 storyrig narrate production.yaml --dry-run   # free: shows what would be billed
 storyrig narrate production.yaml             # paid on the first run only
 storyrig narrate production.yaml             # all cached: no request, no cost
+storyrig captions production.yaml            # SRT, WebVTT and word-level JSON
+storyrig timeline production.yaml            # timeline.json for your renderer
 ```
 
 During development, use `uv run storyrig ...` from the checkout. Other Python projects can depend on a pinned Git revision.
@@ -73,9 +76,11 @@ scenes:
 
 Scene fields:
 
-- `narration`: the approved script text. `spoken_text` optionally replaces it for synthesis, for pronunciation fixes. `display_text` is reserved for captions.
+- `narration`: the approved script text. `spoken_text` optionally replaces it for synthesis, for pronunciation fixes. `display_text` optionally replaces it in captions.
 - `pause_after_s`: silence after the scene. `duration_s`: length of a silent scene.
 - `visual`, `notes`, `sources`: carried for your renderer and your records.
+
+Caption fields: `enabled`, `preset`, `max_line_chars` and `max_lines`.
 
 Narration fields: `provider`, `voice`, `voice_id`, `model`, `output_format`, `language_code`, `seed`, `settings` and `pronunciation_dictionaries` (a list of `{id, version_id}`). `video` defaults to 1080 × 1920 at 30 fps.
 
@@ -101,11 +106,44 @@ output/
 ├── scenes/
 │   ├── hook.mp3               # original provider audio, one file per scene
 │   └── hook.alignment.json    # raw and normalized character timing, in seconds
-├── narration.json             # scene order, start offsets, durations and pauses (integer ms)
+├── narration.wav              # all scenes and pauses assembled, lossless
+├── narration.mp3              # the same audio, encoded once
+├── narration.json             # scene order, start and end offsets, pauses (integer ms)
 └── build-report.json          # settings, hashes, cache hits, usage and warnings
 ```
 
-Scene durations come from the actual audio as measured by FFprobe, never from an estimate. A combined `narration.mp3`, captions and `timeline.json` arrive in Phase 2.
+Each scene is decoded once to PCM and the scenes and pauses are joined in that form, so audio is never re-encoded scene by scene. Scene offsets come from the sample count of the decoded audio, never from an estimate of reading speed.
+
+## Captions
+
+```bash
+storyrig captions production.yaml [--output-dir DIR]
+```
+
+Writes `captions.srt`, `captions.vtt` and `captions.json` from the narration already built. It makes no provider request. If the manifest has changed since `narrate` ran, it stops and asks you to run `narrate` again, so captions are never built from stale audio.
+
+- Word timing comes from the provider's character alignment. Punctuation stays attached to its word. Nothing is interpolated.
+- Each sentence gets its own cue. A sentence too long for one cue is split into even parts, preferring a break after a comma.
+- Cues never overlap, never cross a scene boundary and never extend into a pause or past the scene's audio.
+- `captions.json` lists every cue with its lines and per-word timing, for word-highlight renderers.
+
+Presets control the shape. `editorial` (the default) is two lines of up to 32 characters; `compact` is one line of up to 18. Set `captions.preset` in the manifest, override with `captions.max_line_chars` and `captions.max_lines`, or define your own presets under `captions:` in config.
+
+When a scene has `display_text`, captions show it in place of the spoken words. Matching words keep their own timing. A phrase that differs, such as "Feel Like LA dot com" shown as "FeelLikeLA.com", is timed as one unit across the spoken words it replaces, and the command warns you to review it.
+
+## Timeline
+
+```bash
+storyrig timeline production.yaml [--output-dir DIR]
+```
+
+Writes `timeline.json`, a renderer-neutral description of the production with the narration as the master clock:
+
+- For each scene: its slot (`start_ms` to `end_ms`, including the pause after it), `audio_end_ms`, frame numbers, the `visual` path from the manifest, word timing and the captions that belong to it.
+- All caption cues with millisecond and frame positions.
+- Video size and frame rate, total duration and the audio files.
+
+Times are integer milliseconds. Frame numbers are computed from absolute positions as `floor(ms × fps / 1000 + 0.5)`, with exclusive end frames, so consecutive scenes always meet on the same frame and rounding never accumulates.
 
 ## Voices and configuration
 
@@ -123,8 +161,12 @@ voices:
     voice_id: your-voice-id
     model: eleven_multilingual_v2
     settings:
-      stability: 0.5
-      speed: 1.0
+      stability: 0.7
+      similarity_boost: 0.8
+captions:
+  bold:
+    max_line_chars: 22
+    max_lines: 2
 ```
 
 Only use voices you are authorized to use.
@@ -144,19 +186,21 @@ Only failures where the request certainly was not processed (rate limiting, conn
 The CLI and the Python API call the same functions.
 
 ```python
-from storyrig import load_manifest, narrate, plan_narration
+from storyrig import narrate, plan_narration, write_captions, write_timeline
 
 plan = plan_narration("production.yaml")
 print(plan.billable_characters)
 
 report = narrate("production.yaml", offline=True)
+write_captions("production.yaml")
+write_timeline("production.yaml")
 ```
 
 ## Development
 
 ```bash
 uv sync
-uv run pytest
+uv run pytest          # needs FFmpeg on PATH
 uv run ruff check . && uv run ruff format --check .
 ```
 
@@ -172,7 +216,9 @@ The key is read from the environment or from a `.env` file at the repository roo
 
 - ElevenLabs is the only provider.
 - Each scene is synthesized independently, so prosody can differ slightly across scene boundaries.
-- No combined audio file, word timings, captions or timeline yet (Phase 2).
+- Words are split on whitespace, so languages written without spaces produce one long word per phrase.
+- `narration.mp3` carries a few tens of milliseconds of encoder padding at the end. `narration.wav` matches the timeline exactly.
+- No rendering yet: `timeline.json` and the caption files are for your own renderer (Phase 4 adds FFmpeg assembly).
 - Output files from scenes removed from a manifest are reported but not deleted.
 - There is no approval lock on outputs yet. A changed scene replaces its output file, and the replacement is listed in the build report warnings.
 

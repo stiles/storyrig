@@ -1,6 +1,10 @@
 # A longer script for auditioning a voice. Each scene is a full paragraph,
 # which gives the model more context than a single short sentence.
 # The copy is illustrative, not a researched or approved story.
+#
+#   storyrig narrate production.yaml
+#   storyrig captions production.yaml
+#   storyrig timeline production.yaml
 schema_version: 1
 id: voice-test
 project: storyrig-examples

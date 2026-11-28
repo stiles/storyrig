@@ -12,9 +12,11 @@ import typer
 import storyrig
 from storyrig import audio
 from storyrig.audio import AudioToolError
+from storyrig.captions import write_captions
 from storyrig.config import ConfigError, load_config, user_config_dir
 from storyrig.manifest import ManifestError, load_manifest, manifest_warnings
 from storyrig.narration import NarrationError, narrate, plan_narration
+from storyrig.timeline import write_timeline
 
 app = typer.Typer(
     help="Narration and timing toolkit for narrated videos and explainers.",
@@ -23,6 +25,12 @@ app = typer.Typer(
 )
 
 ManifestArg = Annotated[Path, typer.Argument(help="Path to the production manifest (YAML).")]
+OutputDirOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--output-dir", "-o", help="Output directory [default: output/ beside the manifest]."
+    ),
+]
 
 
 def _fail(message: str) -> None:
@@ -190,4 +198,33 @@ def narrate_command(
     typer.echo(
         f"Wrote {len(report['files']) + 1} file(s) to {report['output_dir']} "
         f"({report['total_duration_ms'] / 1000:.2f} s of narration and pauses)"
+    )
+
+
+@app.command()
+def captions(manifest: ManifestArg, output_dir: OutputDirOption = None) -> None:
+    """Write SRT, WebVTT and word-level JSON captions from built narration."""
+    try:
+        result = write_captions(manifest, output_dir=output_dir)
+    except (ManifestError, ConfigError, NarrationError) as exc:
+        _fail(str(exc))
+    if not result["enabled"]:
+        typer.echo("Captions are disabled in the manifest; nothing written.")
+        return
+    _warn(result["warnings"])
+    typer.echo(f"Wrote {result['cues']} caption(s) to {result['output_dir']} (SRT, VTT, JSON)")
+
+
+@app.command()
+def timeline(manifest: ManifestArg, output_dir: OutputDirOption = None) -> None:
+    """Write a renderer-neutral timeline.json from built narration."""
+    try:
+        result = write_timeline(manifest, output_dir=output_dir)
+    except (ManifestError, ConfigError, NarrationError) as exc:
+        _fail(str(exc))
+    _warn(result["warnings"])
+    typer.echo(
+        f"Wrote timeline.json to {result['output_dir']}: {result['scenes']} scene(s), "
+        f"{result['captions']} caption(s), {result['duration_ms'] / 1000:.2f} s, "
+        f"{result['duration_frames']} frames"
     )

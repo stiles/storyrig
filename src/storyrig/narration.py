@@ -9,7 +9,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import tempfile
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,11 +16,16 @@ from typing import Any
 
 import storyrig
 from storyrig import audio
-from storyrig.alignment import alignment_warnings
+from storyrig.alignment import alignment_warnings, validate_alignment
 from storyrig.cache import Cache, audio_extension, cache_key
 from storyrig.config import Config, load_config
 from storyrig.manifest import Manifest, Scene, load_manifest, manifest_warnings
-from storyrig.providers.base import Provider, ProviderError, SynthesisRequest
+from storyrig.providers.base import (
+    CharacterAlignment,
+    Provider,
+    ProviderError,
+    SynthesisRequest,
+)
 
 NARRATION_SCHEMA_VERSION = 1
 BUILD_REPORT_SCHEMA_VERSION = 1
@@ -170,19 +174,33 @@ def _write_atomic(path: Path, data: bytes) -> str:
     else:
         status = "created"
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
+        tmp.write_bytes(data)
         os.replace(tmp, path)
     except BaseException:
-        Path(tmp).unlink(missing_ok=True)
+        tmp.unlink(missing_ok=True)
         raise
     return status
 
 
 def _json_bytes(data: Any) -> bytes:
     return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def resolve_output_dir(manifest_path: Path, output_dir: str | Path | None) -> Path:
+    if output_dir:
+        return Path(output_dir).expanduser().resolve()
+    return manifest_path.parent / "output"
+
+
+# Files written by later stages, which go stale when the narration changes.
+_DOWNSTREAM = {
+    "captions.srt": "captions",
+    "captions.vtt": "captions",
+    "captions.json": "captions",
+    "timeline.json": "timeline",
+}
 
 
 def narrate(
@@ -195,11 +213,14 @@ def narrate(
     provider: Provider | None = None,
     config: Config | None = None,
 ) -> dict[str, Any]:
-    """Synthesize narration for every scene and write the output files.
+    """Synthesize narration for every scene, assemble it and write the outputs.
 
     Returns the build report (also written to ``build-report.json``).
     Cached scenes are reused without a provider request. ``force`` regenerates
     every scene and ``regenerate`` names specific scene IDs; both are paid.
+
+    Timing is counted in audio samples of the decoded PCM and converted to
+    milliseconds from the running total, so rounding never accumulates.
     """
     plan = plan_narration(manifest_path, force=force, regenerate=regenerate, config=config)
     manifest, path, config = plan.manifest, plan.manifest_path, plan.config
@@ -218,7 +239,14 @@ def narrate(
         except ProviderError as exc:
             raise NarrationError(str(exc)) from exc
 
-    out = Path(output_dir).expanduser().resolve() if output_dir else path.parent / "output"
+    first = next((s.request for s in plan.scenes if s.request), None)
+    output_format = first.output_format if first else config.defaults.get("output_format")
+    rate = audio.format_sample_rate(str(output_format or "mp3_44100_128"))
+
+    def to_ms(samples: int) -> int:
+        return (samples * 1000 + rate // 2) // rate
+
+    out = resolve_output_dir(path, output_dir)
     scenes_dir = out / "scenes"
     cache = Cache(config.cache_dir)
     warnings = list(plan.warnings)
@@ -226,99 +254,119 @@ def narrate(
     scene_records: list[dict[str, Any]] = []
     report_scenes: list[dict[str, Any]] = []
     usage: list[dict[str, Any]] = []
-    cursor_ms = 0
+    master = bytearray()
+    cursor = 0  # samples
 
     for item in plan.scenes:
         scene = item.scene
-        pause_ms = round(scene.pause_after_s * 1000)
+        pause = round(scene.pause_after_s * rate)
+        record: dict[str, Any]
         if item.request is None:
-            length_ms = round((scene.duration_s or 0) * 1000)
-            scene_records.append(
+            length = round((scene.duration_s or 0) * rate)
+            pcm = bytes(2 * length)
+            record = {"id": scene.id, "kind": "silent"}
+        else:
+            request = item.request
+            entry = None if item.will_synthesize else cache.get(request)
+            cache_hit = entry is not None
+            if entry is None:
+                assert provider is not None
+                try:
+                    result = provider.synthesize(request)
+                except ProviderError as exc:
+                    done = [r["id"] for r in report_scenes]
+                    kept = (
+                        f" Scenes already finished are cached: {', '.join(done)}." if done else ""
+                    )
+                    raise NarrationError(f"Scene '{scene.id}': {exc}{kept}") from exc
+                entry = cache.put(request, result)
+                if result.usage:
+                    usage.append({"scene": scene.id, **result.usage})
+
+            result = entry.result
+            pcm = audio.decode_pcm(entry.audio_path, request.output_format)
+            length = len(pcm) // 2
+            audio_rel = f"scenes/{scene.id}.{audio_extension(request.output_format)}"
+            alignment_rel = f"scenes/{scene.id}.alignment.json"
+            for warning in alignment_warnings(
+                result.alignment, text=request.text, duration_ms=to_ms(length)
+            ):
+                warnings.append(f"scene '{scene.id}': {warning}")
+
+            files[audio_rel] = _write_atomic(out / audio_rel, result.audio)
+            files[alignment_rel] = _write_atomic(
+                out / alignment_rel,
+                _json_bytes(
+                    {
+                        "scene": scene.id,
+                        "text": request.text,
+                        "cache_key": entry.key,
+                        "units": "seconds",
+                        "alignment": result.alignment.to_dict(),
+                        "normalized_alignment": (
+                            result.normalized_alignment.to_dict()
+                            if result.normalized_alignment
+                            else None
+                        ),
+                    }
+                ),
+            )
+            record = {
+                "id": scene.id,
+                "kind": "narrated",
+                "text": scene.narration,
+                "spoken_text": request.text,
+                "display_text": scene.display_text,
+                "audio": audio_rel,
+                "alignment": alignment_rel,
+                "cache_key": entry.key,
+            }
+            report_scenes.append(
                 {
                     "id": scene.id,
-                    "kind": "silent",
-                    "start_ms": cursor_ms,
-                    "duration_ms": length_ms,
-                    "pause_after_ms": pause_ms,
+                    "cache_hit": cache_hit,
+                    "characters": len(request.text),
+                    "duration_ms": to_ms(length),
+                    "audio_sha256": _sha256(result.audio),
                 }
             )
-            cursor_ms += length_ms + pause_ms
-            continue
 
-        request = item.request
-        entry = None if item.will_synthesize else cache.get(request)
-        cache_hit = entry is not None
-        if entry is None:
-            assert provider is not None
-            try:
-                result = provider.synthesize(request)
-            except ProviderError as exc:
-                done = [r["id"] for r in report_scenes]
-                kept = f" Scenes already finished are cached: {', '.join(done)}." if done else ""
-                raise NarrationError(f"Scene '{scene.id}': {exc}{kept}") from exc
-            entry = cache.put(request, result)
-            if result.usage:
-                usage.append({"scene": scene.id, **result.usage})
-
-        result = entry.result
-        extension = audio_extension(request.output_format)
-        audio_rel = f"scenes/{scene.id}.{extension}"
-        alignment_rel = f"scenes/{scene.id}.alignment.json"
-        length_ms = audio.duration_ms(entry.audio_path, request.output_format)
-        for warning in alignment_warnings(
-            result.alignment, text=request.text, duration_ms=length_ms
-        ):
-            warnings.append(f"scene '{scene.id}': {warning}")
-
-        files[audio_rel] = _write_atomic(out / audio_rel, result.audio)
-        files[alignment_rel] = _write_atomic(
-            out / alignment_rel,
-            _json_bytes(
-                {
-                    "scene": scene.id,
-                    "text": request.text,
-                    "cache_key": entry.key,
-                    "units": "seconds",
-                    "alignment": result.alignment.to_dict(),
-                    "normalized_alignment": (
-                        result.normalized_alignment.to_dict()
-                        if result.normalized_alignment
-                        else None
-                    ),
-                }
-            ),
-        )
-        record: dict[str, Any] = {
-            "id": scene.id,
-            "kind": "narrated",
-            "text": scene.narration,
-            "spoken_text": request.text,
-            "display_text": scene.display_text,
-            "audio": audio_rel,
-            "alignment": alignment_rel,
-            "start_ms": cursor_ms,
-            "duration_ms": length_ms,
-            "pause_after_ms": pause_ms,
-            "cache_key": entry.key,
-        }
-        scene_records.append(record)
-        report_scenes.append(
+        # Offsets come from the running sample count, never from summed durations.
+        start_ms, end_ms = to_ms(cursor), to_ms(cursor + length)
+        cursor += length + pause
+        record.update(
             {
-                "id": scene.id,
-                "cache_hit": cache_hit,
-                "characters": len(request.text),
-                "duration_ms": length_ms,
-                "audio_sha256": _sha256(result.audio),
+                "start_ms": start_ms,
+                "end_ms": end_ms,
+                "duration_ms": end_ms - start_ms,
+                "pause_after_ms": to_ms(cursor) - end_ms,
+                "visual": scene.visual,
             }
         )
-        cursor_ms += length_ms + pause_ms
+        scene_records.append(record)
+        master += pcm
+        master += bytes(2 * pause)
 
-    first = next((s.request for s in plan.scenes if s.request), None)
+    total_ms = to_ms(cursor)
+    files["narration.wav"] = _write_atomic(
+        out / "narration.wav", audio.wav_bytes(bytes(master), rate)
+    )
+    files["narration.mp3"] = _write_atomic(
+        out / "narration.mp3", audio.encode_mp3(out / "narration.wav")
+    )
     narration_doc = {
         "schema_version": NARRATION_SCHEMA_VERSION,
         "id": manifest.id,
         "project": manifest.project,
-        "total_duration_ms": cursor_ms,
+        "manifest_sha256": _sha256(path.read_bytes()),
+        "audio": {
+            "file": "narration.mp3",
+            "master": "narration.wav",
+            "sample_rate": rate,
+            "channels": 1,
+            "duration_ms": total_ms,
+        },
+        "total_duration_ms": total_ms,
         "scenes": scene_records,
     }
     files["narration.json"] = _write_atomic(out / "narration.json", _json_bytes(narration_doc))
@@ -328,20 +376,23 @@ def narrate(
         for stray in sorted(p.name for p in scenes_dir.iterdir() if p.name not in expected):
             warnings.append(f"output file scenes/{stray} is not part of this manifest")
     for name, status in files.items():
-        if status == "replaced":
+        if status == "replaced" and name != "narration.json":
             warnings.append(f"replaced existing output {name}")
+    if files["narration.json"] == "replaced":
+        stale = sorted({stage for name, stage in _DOWNSTREAM.items() if (out / name).exists()})
+        for stage in stale:
+            warnings.append(f"{stage} output may be out of date; run `storyrig {stage}` again")
 
     synthesized = [r for r in report_scenes if not r["cache_hit"]]
     report = {
         "schema_version": BUILD_REPORT_SCHEMA_VERSION,
-        "stage": "narrate",
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "storyrig_version": storyrig.__version__,
         "manifest": {
             "path": str(path),
             "schema_version": manifest.schema_version,
             "id": manifest.id,
-            "sha256": _sha256(path.read_bytes()),
+            "sha256": narration_doc["manifest_sha256"],
         },
         "narration": {
             "provider": first.provider if first else manifest.narration.provider,
@@ -356,12 +407,84 @@ def narrate(
             "misses": len(synthesized),
             "synthesized_characters": sum(r["characters"] for r in synthesized),
         },
-        "total_duration_ms": cursor_ms,
+        "total_duration_ms": total_ms,
         "scenes": report_scenes,
         "usage": usage,
         "warnings": warnings,
         "output_dir": str(out),
         "files": files,
+        "stages": {},
     }
     _write_atomic(out / "build-report.json", _json_bytes(report))
     return report
+
+
+@dataclass
+class NarrationOutputs:
+    """A finished narration build, loaded back from the output directory."""
+
+    manifest: Manifest
+    manifest_path: Path
+    config: Config
+    output_dir: Path
+    document: dict[str, Any]
+    alignments: dict[str, CharacterAlignment]
+
+
+def load_narration(
+    manifest_path: str | Path,
+    *,
+    output_dir: str | Path | None = None,
+    config: Config | None = None,
+) -> NarrationOutputs:
+    """Load the outputs of ``narrate`` for later stages. Makes no request.
+
+    Fails if narration has not been built, or if the manifest has changed
+    since, so captions and timelines are never derived from stale audio.
+    """
+    manifest, path = load_manifest(manifest_path)
+    config = config or load_config(path.parent)
+    out = resolve_output_dir(path, output_dir)
+    rerun = "Run `storyrig narrate` first (cached scenes cost nothing)."
+    try:
+        document = json.loads((out / "narration.json").read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise NarrationError(f"No narration found in {out}. {rerun}") from exc
+    except ValueError as exc:
+        raise NarrationError(f"{out / 'narration.json'} is not valid JSON. {rerun}") from exc
+    if document.get("schema_version") != NARRATION_SCHEMA_VERSION or "audio" not in document:
+        raise NarrationError(f"{out / 'narration.json'} is from another Storyrig version. {rerun}")
+    if document.get("manifest_sha256") != _sha256(path.read_bytes()):
+        raise NarrationError(f"The manifest has changed since narration was built. {rerun}")
+
+    alignments: dict[str, CharacterAlignment] = {}
+    for scene in document["scenes"]:
+        if scene["kind"] != "narrated":
+            continue
+        try:
+            data = json.loads((out / scene["alignment"]).read_text(encoding="utf-8"))
+            if data["cache_key"] != scene["cache_key"]:
+                raise KeyError("cache_key")
+            alignment = CharacterAlignment.from_dict(data["alignment"])
+            validate_alignment(alignment)
+        except (OSError, ValueError, KeyError, TypeError, ProviderError) as exc:
+            raise NarrationError(
+                f"Alignment for scene '{scene['id']}' is missing or damaged. {rerun}"
+            ) from exc
+        alignments[scene["id"]] = alignment
+    return NarrationOutputs(manifest, path, config, out, document, alignments)
+
+
+def record_stage(output_dir: Path, stage: str, files: dict[str, str], warnings: list[str]) -> None:
+    """Add a later stage's files and warnings to the existing build report."""
+    report_path = output_dir / "build-report.json"
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    report.setdefault("stages", {})[stage] = {
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "files": files,
+        "warnings": warnings,
+    }
+    _write_atomic(report_path, _json_bytes(report))
