@@ -1,0 +1,22 @@
+# Narration-only example. The copy is illustrative, not a researched story.
+#
+#   storyrig validate production.yaml
+#   storyrig narrate production.yaml --dry-run   # free: shows what would be billed
+#   storyrig narrate production.yaml             # paid on first run, cached afterwards
+schema_version: 1
+id: narration-only
+project: storyrig-examples
+narration:
+  provider: elevenlabs
+  voice: documentary
+scenes:
+  - id: hook
+    narration: Every story needs a voice.
+    pause_after_s: 0.3
+  - id: explanation
+    narration: Storyrig turns a script into narration with timing for every character.
+    notes: Editorial notes like this one are never spoken.
+  - id: beat
+    duration_s: 0.5
+  - id: outro
+    narration: Different stories. Same rig.

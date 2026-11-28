@@ -1,0 +1,193 @@
+"""Storyrig command-line interface. Every command works without an LLM."""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+import storyrig
+from storyrig import audio
+from storyrig.audio import AudioToolError
+from storyrig.config import ConfigError, load_config, user_config_dir
+from storyrig.manifest import ManifestError, load_manifest, manifest_warnings
+from storyrig.narration import NarrationError, narrate, plan_narration
+
+app = typer.Typer(
+    help="Narration and timing toolkit for narrated videos and explainers.",
+    no_args_is_help=True,
+    add_completion=False,
+)
+
+ManifestArg = Annotated[Path, typer.Argument(help="Path to the production manifest (YAML).")]
+
+
+def _fail(message: str) -> None:
+    typer.secho(f"Error: {message}", fg=typer.colors.RED, err=True)
+    raise typer.Exit(1)
+
+
+def _warn(messages: list[str]) -> None:
+    for message in messages:
+        typer.secho(f"Warning: {message}", fg=typer.colors.YELLOW, err=True)
+
+
+def _version(value: bool) -> None:
+    if value:
+        typer.echo(f"storyrig {storyrig.__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def main(
+    version: Annotated[
+        bool,
+        typer.Option("--version", callback=_version, is_eager=True, help="Show the version."),
+    ] = False,
+) -> None:
+    pass
+
+
+@app.command()
+def doctor() -> None:
+    """Check tools, credentials, configuration and voice presets."""
+    problems = 0
+
+    def row(ok: bool | None, label: str, detail: str) -> None:
+        mark, color = {
+            True: ("ok  ", typer.colors.GREEN),
+            False: ("FAIL", typer.colors.RED),
+            None: ("warn", typer.colors.YELLOW),
+        }[ok]
+        typer.echo(f"{typer.style(mark, fg=color)}  {label}: {detail}")
+
+    typer.echo(f"storyrig {storyrig.__version__}")
+    row(sys.version_info >= (3, 11), "python", sys.version.split()[0])
+    for tool in ("ffmpeg", "ffprobe"):
+        found = audio.tool_version(tool)
+        if not found:
+            problems += 1
+        row(bool(found), tool, found or "not found; install FFmpeg (e.g. `brew install ffmpeg`)")
+
+    try:
+        config = load_config(Path.cwd())
+    except ConfigError as exc:
+        row(False, "config", str(exc))
+        raise typer.Exit(1) from exc
+
+    has_key = config.api_key("elevenlabs") is not None
+    row(
+        True if has_key else None,
+        "ELEVENLABS_API_KEY",
+        "found" if has_key else "not set; needed only to synthesize new audio (see .env.example)",
+    )
+    config_file = user_config_dir() / "config.yaml"
+    row(True, "user config", f"{config_file}{'' if config_file.is_file() else ' (not created)'}")
+
+    cache_dir = config.cache_dir
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        writable = os.access(cache_dir, os.W_OK)
+    except OSError:
+        writable = False
+    if not writable:
+        problems += 1
+    row(writable, "cache", f"{cache_dir}{'' if writable else ' (not writable)'}")
+
+    if not config.voices:
+        row(None, "voices", "no voice presets defined")
+    for alias, preset in sorted(config.voices.items()):
+        voice_id = preset.get("voice_id")
+        row(
+            True if voice_id else None,
+            f"voice '{alias}'",
+            f"{preset.get('provider', 'elevenlabs')} {voice_id}" if voice_id else "no voice_id set",
+        )
+
+    if problems:
+        raise typer.Exit(1)
+
+
+@app.command()
+def validate(manifest: ManifestArg) -> None:
+    """Validate a production manifest without contacting any provider."""
+    try:
+        loaded, path = load_manifest(manifest)
+    except ManifestError as exc:
+        _fail(str(exc))
+    _warn(manifest_warnings(loaded, path))
+    narrated = sum(1 for s in loaded.scenes if s.narration is not None)
+    characters = sum(len(s.text_to_speak or "") for s in loaded.scenes)
+    typer.echo(
+        f"OK: {loaded.id} (schema {loaded.schema_version}), {len(loaded.scenes)} scene(s), "
+        f"{narrated} narrated, {characters} spoken characters"
+    )
+
+
+@app.command(name="narrate")
+def narrate_command(
+    manifest: ManifestArg,
+    output_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--output-dir", "-o", help="Output directory [default: output/ beside the manifest]."
+        ),
+    ] = None,
+    dry_run: Annotated[
+        bool,
+        typer.Option(
+            "--dry-run",
+            help="Report cache misses and billable characters, then stop. "
+            "Makes no synthesis request.",
+        ),
+    ] = False,
+    force: Annotated[
+        bool, typer.Option("--force", help="Regenerate every scene, ignoring the cache (paid).")
+    ] = False,
+    regenerate: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--regenerate",
+            metavar="SCENE_ID",
+            help="Regenerate one scene, ignoring the cache (paid). Repeatable.",
+        ),
+    ] = None,
+    offline: Annotated[
+        bool, typer.Option("--offline", help="Use only cached audio; fail on any cache miss.")
+    ] = False,
+) -> None:
+    """Synthesize narration with timing, one request per scene, using the cache."""
+    try:
+        if offline and (force or regenerate):
+            _fail("--offline cannot be combined with --force or --regenerate.")
+        plan = plan_narration(manifest, force=force, regenerate=regenerate)
+        for item in plan.scenes:
+            if item.request is None:
+                state = "silent"
+            elif item.will_synthesize:
+                state = "regenerate" if item.cached else "synthesize"
+            else:
+                state = "cached"
+            count = len(item.request.text) if item.request else 0
+            typer.echo(f"  {item.scene.id:<24} {state:<11} {count:>6} chars")
+        typer.echo(
+            f"{len(plan.to_synthesize)} scene(s) to synthesize, {plan.cache_hits} cached, "
+            f"{plan.billable_characters} billable input characters"
+        )
+        if dry_run:
+            _warn(plan.warnings)
+            typer.echo("Dry run: no synthesis request was made.")
+            return
+        report = narrate(
+            manifest, output_dir=output_dir, force=force, regenerate=regenerate, offline=offline
+        )
+    except (ManifestError, ConfigError, NarrationError, AudioToolError) as exc:
+        _fail(str(exc))
+    _warn(report["warnings"])
+    typer.echo(
+        f"Wrote {len(report['files']) + 1} file(s) to {report['output_dir']} "
+        f"({report['total_duration_ms'] / 1000:.2f} s of narration and pauses)"
+    )

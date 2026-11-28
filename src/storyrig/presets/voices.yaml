@@ -1,0 +1,16 @@
+# Built-in voice presets: readable aliases mapped to provider voice IDs.
+#
+# Override or add aliases without editing this file:
+#   - per user:    <config dir>/config.yaml   (run `storyrig doctor` for the path)
+#   - per project: storyrig.yaml next to the manifest
+# Both use the same `voices:` mapping shown here. `settings` are passed to the
+# provider; leave them out to use the voice's own stored defaults.
+defaults:
+  provider: elevenlabs
+  model: eleven_multilingual_v2
+  output_format: mp3_44100_128
+voices:
+  documentary:
+    provider: elevenlabs
+    # "Matt Realistic" voice clone
+    voice_id: rvQq2KXVMTWQKD3TxAFP

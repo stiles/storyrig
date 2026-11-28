@@ -1,0 +1,21 @@
+"""Storyrig: narration and timing toolkit for narrated videos and explainers."""
+
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    __version__ = version("storyrig")
+except PackageNotFoundError:  # running from a source tree without installation
+    __version__ = "0.0.0"
+
+from storyrig.manifest import Manifest, ManifestError, load_manifest  # noqa: E402
+from storyrig.narration import NarrationError, narrate, plan_narration  # noqa: E402
+
+__all__ = [
+    "Manifest",
+    "ManifestError",
+    "NarrationError",
+    "__version__",
+    "load_manifest",
+    "narrate",
+    "plan_narration",
+]

@@ -1,0 +1,34 @@
+# Agent notes for Storyrig
+
+Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and phases. Phase 1 (narration MVP) is implemented; do not build later phases unless asked.
+
+## Rules
+
+- Never make a paid provider request without explicit approval. Tests use mocks. The live test in `tests/test_live.py` is opt-in.
+- Never put API keys in manifests, logs, cache keys, reports or committed files.
+- Never invent timestamps. Reject malformed provider alignment instead of patching it.
+- Do not retry a request that may have been billed.
+- Keep the CLI and the Python API on the same functions. Every command must work without an LLM.
+- Create modules only when their functionality is implemented.
+
+## Commands
+
+```bash
+uv sync
+uv run pytest
+uv run ruff check . && uv run ruff format .
+uv run storyrig doctor
+```
+
+## Layout
+
+- `src/storyrig/manifest.py`: manifest schema and validation
+- `src/storyrig/config.py`: config layers, credentials, voice presets
+- `src/storyrig/providers/`: provider interface and the ElevenLabs adapter
+- `src/storyrig/alignment.py`: alignment validation
+- `src/storyrig/cache.py`: content-addressed audio cache
+- `src/storyrig/narration.py`: planning, synthesis and output files
+- `src/storyrig/cli.py`: Typer CLI
+- `src/storyrig/presets/`: built-in presets, packaged with the wheel
+
+Anything that changes synthesized audio must be part of `SynthesisRequest.cache_payload()`. Bump `CACHE_SCHEMA_VERSION` if the meaning of a cache entry changes.
