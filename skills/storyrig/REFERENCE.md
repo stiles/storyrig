@@ -40,7 +40,9 @@ scenes:
 | `duration_s` | Length of a silent scene. Not allowed with `narration`. |
 | `notes`, `sources` | Editorial record. Never spoken. |
 
-Other `narration` keys: `voice_id` (explicit provider voice), `model`, `output_format`, `language_code`, `seed`, `settings`, `pronunciation_dictionaries`.
+Other `narration` keys: `voice_id` (explicit provider voice), `model`, `output_format`, `language_code`, `seed`, `settings`, `pronunciation_dictionaries`, `context`.
+
+`context: adjacent` sends each scene's request the text of the narrated scenes before and after it, so separate takes sound like one read. The context is not spoken. It is off by default (`none`). Turning it on is a paid change: every scene gets a new cache key. With it on, editing one scene also re-synthesizes the scenes beside it. Propose it when the user hears a shift in tone between scenes, and show the dry run first.
 
 ## Writing the script
 
@@ -154,6 +156,6 @@ That build stops if the script in the project's own config and the Storyrig narr
 ## Limits
 
 - ElevenLabs is the only provider.
-- Each scene is synthesized on its own, so tone can shift slightly between scenes. A new take of one scene (`--regenerate`) is the fix.
+- Each scene is synthesized on its own, so tone can shift slightly between scenes. A new take of one scene (`--regenerate`) or `context: adjacent` is the fix.
 - Word timing splits on spaces; languages written without spaces get one long word per phrase.
 - Storyrig does not render video.

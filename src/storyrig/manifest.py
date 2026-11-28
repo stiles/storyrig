@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -44,6 +44,9 @@ class Narration(_Model):
     seed: int | None = Field(default=None, ge=0)
     settings: dict[str, Any] = Field(default_factory=dict)
     pronunciation_dictionaries: list[PronunciationDictionary] = Field(default_factory=list)
+    # `adjacent` gives the provider the text of the narrated scenes before and
+    # after each scene, so separate takes sound like one continuous read.
+    context: Literal["none", "adjacent"] = "none"
 
 
 class Captions(_Model):

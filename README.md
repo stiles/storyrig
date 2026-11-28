@@ -83,7 +83,7 @@ Scene fields:
 
 Caption fields: `enabled`, `preset`, `max_line_chars` and `max_lines`.
 
-Narration fields: `provider`, `voice`, `voice_id`, `model`, `output_format`, `language_code`, `seed`, `settings` and `pronunciation_dictionaries` (a list of `{id, version_id}`). `video` defaults to 1080 × 1920 at 30 fps.
+Narration fields: `provider`, `voice`, `voice_id`, `model`, `output_format`, `language_code`, `seed`, `settings`, `pronunciation_dictionaries` (a list of `{id, version_id}`) and `context` (see [Continuity between scenes](#continuity-between-scenes)). `video` defaults to 1080 × 1920 at 30 fps.
 
 Unknown keys, duplicate scene IDs, invalid dimensions, negative pauses and unknown schema versions are rejected.
 
@@ -99,6 +99,22 @@ Storyrig makes one request per narrated scene. Editing one scene regenerates onl
 - `--dry-run` lists each scene as cached or not, and totals the billable input characters. It makes no synthesis request. Storyrig reports characters, not dollars, because pricing depends on your plan.
 - `--offline` uses only cached audio and fails clearly on a cache miss.
 - `--force` regenerates every scene. `--regenerate SCENE_ID` regenerates one. Both are paid.
+
+### Continuity between scenes
+
+Scenes are synthesized separately, so the voice can change pace or pitch at a scene boundary. Set `context: adjacent` under `narration` to send each request the text of the narrated scenes before and after it. The provider uses that text to shape the delivery and does not speak it.
+
+```yaml
+narration:
+  voice: documentary
+  context: adjacent
+```
+
+- It is off by default. Turning it on changes every scene's cache key, so the whole script is synthesized again. Turning it off returns to the earlier takes at no cost.
+- With it on, editing a scene also re-synthesizes the scenes on either side, because their context changed. `--dry-run` shows exactly which.
+- Silent scenes are skipped when finding a scene's neighbors. `spoken_text` is used where a scene has it.
+- `--dry-run` counts only each scene's own characters. Check `character_cost` under `usage` in `build-report.json` to see what the provider charged.
+- Support depends on the model. If the provider rejects the request, the command stops with its message.
 
 Output is written to `output/` beside the manifest:
 
@@ -178,7 +194,7 @@ Only use voices you are authorized to use.
 
 ### Cache
 
-Audio and alignment are stored together in a content-addressed cache keyed by provider, model, voice ID, exact spoken text, output format, synthesis settings, language, seed and pronunciation dictionary versions. Entries are verified on every read and are never evicted automatically. `storyrig doctor` shows the location; override it with `STORYRIG_CACHE_DIR` or `cache_dir` in config.
+Audio and alignment are stored together in a content-addressed cache keyed by provider, model, voice ID, exact spoken text, output format, synthesis settings, language, seed, pronunciation dictionary versions and any neighboring-scene context. Entries are verified on every read and are never evicted automatically. `storyrig doctor` shows the location; override it with `STORYRIG_CACHE_DIR` or `cache_dir` in config.
 
 Only failures where the request certainly was not processed (rate limiting, connection refused) are retried, once. A timeout or server error mid-request may have been billed, so Storyrig stops and tells you rather than retrying.
 
@@ -241,7 +257,7 @@ The key is read from the environment or from a `.env` file at the repository roo
 ## Known limitations
 
 - ElevenLabs is the only provider.
-- Each scene is synthesized independently, so prosody can differ slightly across scene boundaries.
+- Each scene is synthesized independently, so prosody can differ slightly across scene boundaries. `narration.context: adjacent` reduces this.
 - Words are split on whitespace, so languages written without spaces produce one long word per phrase.
 - `narration.mp3` carries a few tens of milliseconds of encoder padding at the end. `narration.wav` matches the timeline exactly.
 - Storyrig does not burn captions into video or mix music.

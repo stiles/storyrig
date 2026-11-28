@@ -1,7 +1,8 @@
 """Scene-by-scene narration: plan, synthesize through the cache and export.
 
 One provider request is made per narrated scene, so editing one scene never
-re-bills the others.
+re-bills the others. With ``narration.context: adjacent`` each request also
+carries its neighbours' text, so an edit re-synthesizes the neighbours too.
 """
 
 from __future__ import annotations
@@ -69,11 +70,27 @@ class NarrationPlan:
         return sum(s.billable_characters for s in self.scenes)
 
 
+def scene_context(manifest: Manifest, scene: Scene) -> tuple[str | None, str | None]:
+    """Spoken text of the nearest narrated scenes before and after ``scene``.
+
+    Silent scenes are skipped. Returns ``(None, None)`` unless the manifest
+    asks for adjacent context.
+    """
+    if manifest.narration.context != "adjacent":
+        return None, None
+    spoken = [(s.id, s.text_to_speak) for s in manifest.scenes if s.text_to_speak is not None]
+    index = next(i for i, (scene_id, _) in enumerate(spoken) if scene_id == scene.id)
+    previous_text = spoken[index - 1][1] if index > 0 else None
+    next_text = spoken[index + 1][1] if index + 1 < len(spoken) else None
+    return previous_text, next_text
+
+
 def resolve_request(manifest: Manifest, scene: Scene, config: Config) -> SynthesisRequest | None:
     """Combine manifest, presets and defaults into one provider request."""
     text = scene.text_to_speak
     if text is None:
         return None
+    previous_text, next_text = scene_context(manifest, scene)
     narration = manifest.narration
     preset: dict[str, Any] = {}
     if narration.voice is not None:
@@ -118,6 +135,8 @@ def resolve_request(manifest: Manifest, scene: Scene, config: Config) -> Synthes
         pronunciation_dictionaries=tuple(
             {"id": d.id, "version_id": d.version_id} for d in narration.pronunciation_dictionaries
         ),
+        previous_text=previous_text,
+        next_text=next_text,
     )
 
 
@@ -401,6 +420,7 @@ def narrate(
             "voice_id": first.voice_id if first else None,
             "output_format": first.output_format if first else None,
             "settings": first.settings if first else {},
+            "context": manifest.narration.context,
         },
         "cache": {
             "hits": len(report_scenes) - len(synthesized),

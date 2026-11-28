@@ -3,6 +3,7 @@
 Verified against elevenlabs SDK 2.80.0:
 ``client.text_to_speech.convert_with_timestamps(voice_id, text=..., ...)``
 returns ``audio_base_64`` plus ``alignment`` and ``normalized_alignment``.
+``previous_text`` and ``next_text`` are optional continuity context.
 """
 
 from __future__ import annotations
@@ -124,6 +125,10 @@ class ElevenLabsProvider:
             kwargs["language_code"] = request.language_code
         if request.seed is not None:
             kwargs["seed"] = request.seed
+        if request.previous_text is not None:
+            kwargs["previous_text"] = request.previous_text
+        if request.next_text is not None:
+            kwargs["next_text"] = request.next_text
         if request.pronunciation_dictionaries:
             from elevenlabs.types import PronunciationDictionaryVersionLocator
 

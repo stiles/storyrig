@@ -84,3 +84,13 @@ def test_missing_file_and_bad_yaml(tmp_path):
     bad.write_text("- just a list")
     with pytest.raises(ManifestError, match="mapping"):
         load_manifest(bad)
+
+
+def test_context_must_be_a_known_mode():
+    data = {"schema_version": 1, "id": "demo", "scenes": [{"id": "a", "narration": "Hello."}]}
+    assert parse_manifest(data).narration.context == "none"
+    data["narration"] = {"context": "adjacent"}
+    assert parse_manifest(data).narration.context == "adjacent"
+    data["narration"] = {"context": "everything"}
+    with pytest.raises(ManifestError, match="narration.context"):
+        parse_manifest(data)

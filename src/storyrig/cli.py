@@ -185,6 +185,10 @@ def narrate_command(
             f"{len(plan.to_synthesize)} scene(s) to synthesize, {plan.cache_hits} cached, "
             f"{plan.billable_characters} billable input characters"
         )
+        if plan.manifest.narration.context == "adjacent":
+            typer.echo(
+                "Context: adjacent. Editing a scene also re-synthesizes the scenes beside it."
+            )
         if dry_run:
             _warn(plan.warnings)
             typer.echo("Dry run: no synthesis request was made.")

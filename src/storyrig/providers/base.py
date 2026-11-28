@@ -72,10 +72,14 @@ class SynthesisRequest:
     seed: int | None = None
     # Each item: {"id": ..., "version_id": ...}
     pronunciation_dictionaries: tuple[dict[str, str | None], ...] = ()
+    # Text of the neighbouring scenes, given to the provider as context so
+    # separately synthesized scenes sound like one read. Never spoken.
+    previous_text: str | None = None
+    next_text: str | None = None
 
     def cache_payload(self) -> dict[str, Any]:
         """Canonical, secret-free description used for the cache key."""
-        return {
+        payload: dict[str, Any] = {
             "provider": self.provider,
             "model": self.model,
             "voice_id": self.voice_id,
@@ -86,6 +90,13 @@ class SynthesisRequest:
             "seed": self.seed,
             "pronunciation_dictionaries": [dict(d) for d in self.pronunciation_dictionaries],
         }
+        # Context keys are added only when set, so requests without context
+        # keep the cache keys they had before context existed.
+        if self.previous_text is not None:
+            payload["previous_text"] = self.previous_text
+        if self.next_text is not None:
+            payload["next_text"] = self.next_text
+        return payload
 
 
 @dataclass(frozen=True)

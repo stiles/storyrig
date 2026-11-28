@@ -225,3 +225,65 @@ def test_duration_is_measured_from_real_audio_with_ffprobe(tmp_path):
     bad.write_bytes(b"not audio")
     with pytest.raises(audio.AudioToolError):
         audio.duration_ms(bad, "mp3_44100_128")
+
+
+CONTEXT_MANIFEST = """
+schema_version: 1
+id: demo
+narration:
+  voice: test
+  context: adjacent
+scenes:
+  - id: one
+    narration: First line.
+  - id: gap
+    duration_s: 0.5
+  - id: two
+    narration: Second line, LAX.
+    spoken_text: Second line, L-A-X.
+  - id: three
+    narration: Third line.
+"""
+
+
+def test_context_is_off_by_default(write_manifest, fake_provider):
+    report = narrate(write_manifest(), provider=fake_provider)
+    assert all(r.previous_text is None and r.next_text is None for r in fake_provider.requests)
+    assert report["narration"]["context"] == "none"
+
+
+def test_adjacent_context_uses_neighbouring_spoken_text(write_manifest, fake_provider):
+    path = write_manifest(CONTEXT_MANIFEST)
+    report = narrate(path, provider=fake_provider)
+    one, two, three = fake_provider.requests
+    # Silent scenes are skipped and spoken_text is what the neighbours see.
+    assert (one.previous_text, one.next_text) == (None, "Second line, L-A-X.")
+    assert (two.previous_text, two.next_text) == ("First line.", "Third line.")
+    assert (three.previous_text, three.next_text) == ("Second line, L-A-X.", None)
+    assert report["narration"]["context"] == "adjacent"
+    # Context is not spoken: only the scene's own text is aligned and counted.
+    assert report["cache"]["synthesized_characters"] == sum(
+        len(r.text) for r in fake_provider.requests
+    )
+    assert plan_narration(path).billable_characters == 0
+
+
+def test_turning_context_on_resynthesizes_and_off_reuses_the_old_takes(
+    write_manifest, fake_provider
+):
+    plain = CONTEXT_MANIFEST.replace("  context: adjacent\n", "")
+    narrate(write_manifest(plain), provider=fake_provider)
+    assert len(fake_provider.requests) == 3
+    path = write_manifest(CONTEXT_MANIFEST)
+    assert len(plan_narration(path).to_synthesize) == 3
+    narrate(path, provider=fake_provider)
+    assert len(fake_provider.requests) == 6
+    assert plan_narration(write_manifest(plain)).to_synthesize == []
+
+
+def test_editing_a_scene_with_context_resynthesizes_its_neighbours(write_manifest, fake_provider):
+    path = write_manifest(CONTEXT_MANIFEST)
+    narrate(path, provider=fake_provider)
+    plan = plan_narration(write_manifest(CONTEXT_MANIFEST.replace("Third line.", "Last line.")))
+    assert [s.scene.id for s in plan.to_synthesize] == ["two", "three"]
+    assert [s.scene.id for s in plan.scenes if s.cached] == ["one"]

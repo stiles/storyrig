@@ -49,6 +49,7 @@ def test_successful_synthesis_maps_request_and_response():
     assert call["output_format"] == "mp3_44100_128"
     assert call["request_options"] == {"max_retries": 0}  # SDK auto-retry disabled
     assert "voice_settings" not in call and "seed" not in call
+    assert "previous_text" not in call and "next_text" not in call
 
 
 def test_optional_parameters_are_forwarded():
@@ -60,6 +61,8 @@ def test_optional_parameters_are_forwarded():
         seed=3,
         language_code="en",
         pronunciation_dictionaries=({"id": "d1", "version_id": "v1"},),
+        previous_text="Before.",
+        next_text="After.",
     )
     p, client = provider(sdk_response("Hi"))
     p.synthesize(request)
@@ -67,6 +70,8 @@ def test_optional_parameters_are_forwarded():
     assert call["voice_settings"].stability == 0.4
     assert call["seed"] == 3
     assert call["language_code"] == "en"
+    assert call["previous_text"] == "Before."
+    assert call["next_text"] == "After."
     assert call["pronunciation_dictionary_locators"][0].pronunciation_dictionary_id == "d1"
 
 

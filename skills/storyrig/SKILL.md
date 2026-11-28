@@ -46,7 +46,7 @@ Available commands are `doctor`, `validate`, `narrate`, `captions` and `timeline
 
 ## Editing later
 
-Changing one scene's text re-synthesizes only that scene; the rest come from the cache at no cost. After any manifest edit, rerun `narrate` (free when cached), then `captions` and `timeline`, which refuse to run against a stale narration.
+Changing one scene's text re-synthesizes only that scene; the rest come from the cache at no cost. If the manifest sets `narration.context: adjacent`, the scenes beside it are re-synthesized too, so show the dry run again before a paid run. After any manifest edit, rerun `narrate` (free when cached), then `captions` and `timeline`, which refuse to run against a stale narration.
 
 ## Reference
 

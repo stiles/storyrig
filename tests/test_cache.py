@@ -38,10 +38,21 @@ def test_every_synthesis_input_changes_the_key():
         {"seed": 7},
         {"pronunciation_dictionaries": ({"id": "d1", "version_id": "v1"},)},
         {"pronunciation_dictionaries": ({"id": "d1", "version_id": "v2"},)},
+        {"previous_text": "Before."},
+        {"previous_text": "Before!"},
+        {"next_text": "Before."},
+        {"previous_text": "Before.", "next_text": "After."},
     ]
     keys = {cache_key(dataclasses.replace(REQUEST, **v)) for v in variants}
     assert len(keys) == len(variants)
     assert cache_key(REQUEST) not in keys
+
+
+def test_key_without_context_matches_entries_written_before_context_existed():
+    # Pinned: changing this key orphans every take already paid for.
+    assert cache_key(REQUEST) == "7536451cac4badcaf7e95401dff58eb470804bfeef5f9e794d9f600c942a3bb1"
+    assert "previous_text" not in REQUEST.cache_payload()
+    assert "next_text" not in REQUEST.cache_payload()
 
 
 def test_round_trip(tmp_path):
