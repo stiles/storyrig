@@ -14,8 +14,10 @@ voices:
     provider: elevenlabs
     # "Matt Realistic" voice clone
     voice_id: rvQq2KXVMTWQKD3TxAFP
-    # Chosen by ear: steadier pitch and less vocal fry than the voice's defaults.
+    # Chosen by ear. Stability 0.7 fixed pitch drift and vocal fry but sounded flat
+    # on a long script; 0.5 with some style keeps the range.
     settings:
-      stability: 0.7
+      stability: 0.5
       similarity_boost: 0.8
+      style: 0.3
       use_speaker_boost: true
