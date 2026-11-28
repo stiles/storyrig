@@ -163,8 +163,10 @@ uv run ruff check . && uv run ruff format --check .
 Tests use mocked provider responses and make no paid requests. One opt-in live smoke test makes a single short paid request:
 
 ```bash
-STORYRIG_LIVE_TEST=1 ELEVENLABS_API_KEY=... uv run pytest tests/test_live.py
+STORYRIG_LIVE_TEST=1 uv run pytest tests/test_live.py
 ```
+
+The key is read from the environment or from a `.env` file at the repository root.
 
 ## Known limitations
 

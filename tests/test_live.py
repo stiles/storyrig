@@ -1,7 +1,9 @@
 """Opt-in live smoke test. Makes one small PAID ElevenLabs request.
 
 Run with:
-    STORYRIG_LIVE_TEST=1 ELEVENLABS_API_KEY=... uv run pytest tests/test_live.py -s
+    STORYRIG_LIVE_TEST=1 uv run pytest tests/test_live.py
+
+The key is read from the environment, or from a .env file at the repository root.
 
 Optionally set STORYRIG_LIVE_VOICE_ID; otherwise the built-in `documentary`
 preset is used.
@@ -9,15 +11,19 @@ preset is used.
 
 import os
 import textwrap
+from pathlib import Path
 
 import pytest
+from dotenv import dotenv_values
 
 LIVE = os.environ.get("STORYRIG_LIVE_TEST") == "1"
-LIVE_KEY = os.environ.get("ELEVENLABS_API_KEY")
+LIVE_KEY = os.environ.get("ELEVENLABS_API_KEY") or dotenv_values(
+    Path(__file__).parent.parent / ".env"
+).get("ELEVENLABS_API_KEY")
 
 pytestmark = pytest.mark.skipif(
     not (LIVE and LIVE_KEY),
-    reason="live test is opt-in: set STORYRIG_LIVE_TEST=1 and ELEVENLABS_API_KEY",
+    reason="live test is opt-in: set STORYRIG_LIVE_TEST=1 and provide ELEVENLABS_API_KEY",
 )
 
 
