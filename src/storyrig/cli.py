@@ -11,11 +11,12 @@ import typer
 
 import storyrig
 from storyrig import audio
+from storyrig.approval import approval_conflicts, approve, load_approvals
 from storyrig.audio import AudioToolError
 from storyrig.captions import write_captions
 from storyrig.config import ConfigError, load_config, user_config_dir
 from storyrig.manifest import ManifestError, load_manifest, manifest_warnings
-from storyrig.narration import NarrationError, narrate, plan_narration
+from storyrig.narration import NarrationError, narrate, plan_narration, resolve_output_dir
 from storyrig.timeline import write_timeline
 
 app = typer.Typer(
@@ -166,6 +167,13 @@ def narrate_command(
     offline: Annotated[
         bool, typer.Option("--offline", help="Use only cached audio; fail on any cache miss.")
     ] = False,
+    replace_approved: Annotated[
+        bool,
+        typer.Option(
+            "--replace-approved",
+            help="Allow this run to replace approved takes. Their approval is dropped.",
+        ),
+    ] = False,
 ) -> None:
     """Synthesize narration with timing, one request per scene, using the cache."""
     try:
@@ -189,12 +197,27 @@ def narrate_command(
             typer.echo(
                 "Context: adjacent. Editing a scene also re-synthesizes the scenes beside it."
             )
+        approvals = load_approvals(resolve_output_dir(plan.manifest_path, output_dir))
+        locked = approval_conflicts(plan, approvals)
+        if locked and not replace_approved:
+            _warn(
+                [
+                    f"scene '{scene_id}' has an approved take that this run would replace; "
+                    "it needs --replace-approved"
+                    for scene_id in locked
+                ]
+            )
         if dry_run:
             _warn(plan.warnings)
             typer.echo("Dry run: no synthesis request was made.")
             return
         report = narrate(
-            manifest, output_dir=output_dir, force=force, regenerate=regenerate, offline=offline
+            manifest,
+            output_dir=output_dir,
+            force=force,
+            regenerate=regenerate,
+            offline=offline,
+            replace_approved=replace_approved,
         )
     except (ManifestError, ConfigError, NarrationError, AudioToolError) as exc:
         _fail(str(exc))
@@ -203,6 +226,28 @@ def narrate_command(
         f"Wrote {len(report['files']) + 1} file(s) to {report['output_dir']} "
         f"({report['total_duration_ms'] / 1000:.2f} s of narration and pauses)"
     )
+
+
+@app.command(name="approve")
+def approve_command(
+    manifest: ManifestArg,
+    scenes: Annotated[
+        list[str] | None,
+        typer.Argument(metavar="[SCENE_ID]...", help="Scenes to approve [default: all narrated]."),
+    ] = None,
+    revoke: Annotated[
+        bool, typer.Option("--revoke", help="Remove approvals instead of adding them.")
+    ] = False,
+    output_dir: OutputDirOption = None,
+) -> None:
+    """Lock the current takes so a later run cannot replace them silently."""
+    try:
+        result = approve(manifest, scenes=scenes, revoke=revoke, output_dir=output_dir)
+    except (ManifestError, ConfigError, NarrationError) as exc:
+        _fail(str(exc))
+    verb = "Revoked" if revoke else "Approved"
+    changed = ", ".join(result["changed"]) or "nothing new"
+    typer.echo(f"{verb}: {changed}. {len(result['approved'])} scene(s) now approved.")
 
 
 @app.command()

@@ -8,6 +8,7 @@ Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and p
 - Never put API keys in manifests, logs, cache keys, reports or committed files.
 - Never invent timestamps. Reject malformed provider alignment instead of patching it.
 - Do not retry a request that may have been billed.
+- Never replace an approved take without `--replace-approved`, and never revoke an approval unless asked.
 - Keep the CLI and the Python API on the same functions. Every command must work without an LLM.
 - Create modules only when their functionality is implemented.
 - Keep time in integer milliseconds. Derive offsets and frames from absolute positions, never by summing rounded durations.
@@ -29,6 +30,7 @@ uv run storyrig doctor
 - `src/storyrig/alignment.py`: alignment validation and word timing
 - `src/storyrig/cache.py`: content-addressed audio cache
 - `src/storyrig/narration.py`: planning, synthesis, audio assembly and output files
+- `src/storyrig/approval.py`: approval lock on takes a human has accepted
 - `src/storyrig/audio.py`: FFmpeg and FFprobe helpers
 - `src/storyrig/captions.py`: caption segmentation, SRT, WebVTT and JSON
 - `src/storyrig/timeline.py`: renderer-neutral timeline and frame conversion

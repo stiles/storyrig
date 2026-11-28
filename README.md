@@ -15,6 +15,7 @@ Phases 1 to 3 (narration, captions, timeline and the agent skill) are implemente
 | `storyrig doctor` | Available |
 | `storyrig validate` | Available |
 | `storyrig narrate` | Available |
+| `storyrig approve` | Available |
 | `storyrig captions` | Available |
 | `storyrig timeline` | Available |
 | `storyrig render`, `build`, `new` | Planned (Phase 4) |
@@ -43,6 +44,7 @@ storyrig validate production.yaml
 storyrig narrate production.yaml --dry-run   # free: shows what would be billed
 storyrig narrate production.yaml             # paid on the first run only
 storyrig narrate production.yaml             # all cached: no request, no cost
+storyrig approve production.yaml             # lock the takes you have listened to
 storyrig captions production.yaml            # SRT, WebVTT and word-level JSON
 storyrig timeline production.yaml            # timeline.json for your renderer
 ```
@@ -92,6 +94,7 @@ Unknown keys, duplicate scene IDs, invalid dimensions, negative pauses and unkno
 ```bash
 storyrig narrate production.yaml [--output-dir DIR] [--dry-run] [--offline]
                                  [--force] [--regenerate SCENE_ID ...]
+                                 [--replace-approved]
 ```
 
 Storyrig makes one request per narrated scene. Editing one scene regenerates only that scene.
@@ -126,10 +129,23 @@ output/
 ├── narration.wav              # all scenes and pauses assembled, lossless
 ├── narration.mp3              # the same audio, encoded once
 ├── narration.json             # scene order, start and end offsets, pauses (integer ms)
+├── approvals.json             # approved takes, once you run `storyrig approve`
 └── build-report.json          # settings, hashes, cache hits, usage and warnings
 ```
 
 Each scene is decoded once to PCM and the scenes and pauses are joined in that form, so audio is never re-encoded scene by scene. Scene offsets come from the sample count of the decoded audio, never from an estimate of reading speed.
+
+## Approving takes
+
+```bash
+storyrig approve production.yaml [SCENE_ID ...] [--revoke] [--output-dir DIR]
+```
+
+Once you have listened to a take and want to keep it, approve it. With no scene IDs, every narrated scene is approved. Approval is recorded in `approvals.json` in the output directory and makes no provider request.
+
+After that, `narrate` refuses any run that would replace an approved take: an edit to that scene's text, a change of voice or settings, `--force` or `--regenerate`. It stops before making a request, and `--dry-run` warns about the same scenes. To go ahead, either revoke the approval (`--revoke`, with scene IDs or for all) or pass `--replace-approved` to `narrate`, which replaces the take and drops its approval so the new one must be approved again.
+
+Approving needs a current narration, so what you approve is what is on disk. Scenes you have not approved stay freely editable. Keep `approvals.json` with the rest of the output if you commit it.
 
 ## Captions
 
@@ -228,12 +244,13 @@ Everything the skill describes can also be done by hand with the CLI.
 The CLI and the Python API call the same functions.
 
 ```python
-from storyrig import narrate, plan_narration, write_captions, write_timeline
+from storyrig import approve, narrate, plan_narration, write_captions, write_timeline
 
 plan = plan_narration("production.yaml")
 print(plan.billable_characters)
 
 report = narrate("production.yaml", offline=True)
+approve("production.yaml")
 write_captions("production.yaml")
 write_timeline("production.yaml")
 ```
@@ -263,7 +280,7 @@ The key is read from the environment or from a `.env` file at the repository roo
 - Storyrig does not burn captions into video or mix music.
 - No rendering yet: `timeline.json` and the caption files are for your own renderer (Phase 4 adds FFmpeg assembly).
 - Output files from scenes removed from a manifest are reported but not deleted.
-- There is no approval lock on outputs yet. A changed scene replaces its output file, and the replacement is listed in the build report warnings.
+- The approval lock covers scene audio in the output directory it was recorded in. A scene that is not approved is replaced when it changes, and the replacement is listed in the build report warnings.
 
 ## License
 

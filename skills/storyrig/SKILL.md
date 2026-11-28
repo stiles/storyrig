@@ -14,17 +14,19 @@ storyrig doctor                               # tools, API key, voices
 storyrig validate production.yaml             # free
 storyrig narrate production.yaml --dry-run    # free: characters that would be billed
 storyrig narrate production.yaml              # PAID on cache misses only
+storyrig approve production.yaml              # free: lock the takes the user accepted
 storyrig captions production.yaml             # free
 storyrig timeline production.yaml             # free
 ```
 
 If `storyrig` is not on PATH, use `uv run --project <storyrig checkout> storyrig ...` or install it with `uv tool install <storyrig checkout>`.
 
-Available commands are `doctor`, `validate`, `narrate`, `captions` and `timeline`. `render`, `build` and `new` are planned and do not exist yet; do not call them.
+Available commands are `doctor`, `validate`, `narrate`, `approve`, `captions` and `timeline`. `render`, `build` and `new` are planned and do not exist yet; do not call them.
 
 ## Rules
 
-- **Never run a paid `storyrig narrate` without the user's explicit approval** of both the narration text and the cost. Show the `--dry-run` output first. `--force` and `--regenerate` are paid too and replace a take the user may have approved.
+- **Never run a paid `storyrig narrate` without the user's explicit approval** of both the narration text and the cost. Show the `--dry-run` output first. `--force` and `--regenerate` are paid too and replace the existing take.
+- **Never pass `--replace-approved` or run `storyrig approve --revoke` on your own.** Approval is the user's decision. If `narrate` refuses because a take is approved, stop and ask. Run `storyrig approve` only when the user says a take is accepted.
 - **Never invent data.** Every number, date, place name and ranking in the script must trace to the project's own data or a cited source. If you cannot find it, ask.
 - **Never change approved narration silently.** Propose edits and wait.
 - **Never publish or upload.** Present the files for review.
@@ -39,7 +41,7 @@ Available commands are `doctor`, `validate`, `narrate`, `captions` and `timeline
 3. **Write for the ear.** Short sentences, one idea each. Round numbers the way a person would say them ("about a third", "four and a half degrees"). Say what the viewer is looking at before saying what it means. See [REFERENCE.md](REFERENCE.md#writing-the-script).
 4. **Write the manifest**, one scene per visual, then run `storyrig validate`. Check every statistic, unit, date and name against the data, and keep sources in each scene's `sources` field.
 5. **Get approval** for the script and the dry-run character count, then let the user run `storyrig narrate`, or run it only once they say so.
-6. **Listen before building on it.** Ask the user to play `output/narration.mp3`. Regenerate only the scenes they reject: `--regenerate SCENE_ID`.
+6. **Listen before building on it.** Ask the user to play `output/narration.mp3`. Regenerate only the scenes they reject: `--regenerate SCENE_ID`. When they accept the takes, run `storyrig approve` so later edits cannot replace them by accident.
 7. **Run `captions` and `timeline`,** then drive the visuals from `timeline.json`: each scene's `start_ms`, `end_ms` and frame numbers say when its visual is on screen. Use word timing to land a highlight or annotation on the word that names it. Never estimate durations from word counts.
 8. **Keep the project's look.** Reuse its fonts, colors and renderer. Keep text and key marks out of the areas platform buttons and captions cover.
 9. **Report.** List the files written and every warning from the commands and `build-report.json`. Flag anything you could not verify.

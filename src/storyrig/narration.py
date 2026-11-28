@@ -229,6 +229,7 @@ def narrate(
     force: bool = False,
     regenerate: list[str] | None = None,
     offline: bool = False,
+    replace_approved: bool = False,
     provider: Provider | None = None,
     config: Config | None = None,
 ) -> dict[str, Any]:
@@ -237,13 +238,27 @@ def narrate(
     Returns the build report (also written to ``build-report.json``).
     Cached scenes are reused without a provider request. ``force`` regenerates
     every scene and ``regenerate`` names specific scene IDs; both are paid.
+    A run that would replace an approved take (see ``storyrig.approval``) is
+    refused unless ``replace_approved`` is set, which also drops the approval.
 
     Timing is counted in audio samples of the decoded PCM and converted to
     milliseconds from the running total, so rounding never accumulates.
     """
+    from storyrig.approval import approval_conflicts, load_approvals, save_approvals
+
     plan = plan_narration(manifest_path, force=force, regenerate=regenerate, config=config)
     manifest, path, config = plan.manifest, plan.manifest_path, plan.config
     pending = plan.to_synthesize
+
+    out = resolve_output_dir(path, output_dir)
+    approvals = load_approvals(out)
+    conflicts = approval_conflicts(plan, approvals)
+    if conflicts and not replace_approved:
+        raise NarrationError(
+            f"This run would replace the approved take of: {', '.join(conflicts)}. "
+            "Undo the change to keep it, or pass --replace-approved to replace it and "
+            "drop its approval."
+        )
 
     if offline and pending:
         ids = ", ".join(s.scene.id for s in pending)
@@ -265,7 +280,6 @@ def narrate(
     def to_ms(samples: int) -> int:
         return (samples * 1000 + rate // 2) // rate
 
-    out = resolve_output_dir(path, output_dir)
     scenes_dir = out / "scenes"
     cache = Cache(config.cache_dir)
     warnings = list(plan.warnings)
@@ -394,6 +408,17 @@ def narrate(
         expected = {Path(name).name for name in files if name.startswith("scenes/")}
         for stray in sorted(p.name for p in scenes_dir.iterdir() if p.name not in expected):
             warnings.append(f"output file scenes/{stray} is not part of this manifest")
+    for scene_id in conflicts:
+        del approvals[scene_id]
+        warnings.append(
+            f"scene '{scene_id}': approved take replaced; its approval was dropped. "
+            "Run `storyrig approve` once the new take is reviewed"
+        )
+    if conflicts:
+        save_approvals(out, approvals)
+    scene_ids = {s.id for s in manifest.scenes}
+    for scene_id in sorted(set(approvals) - scene_ids):
+        warnings.append(f"approved scene '{scene_id}' is no longer in the manifest")
     for name, status in files.items():
         if status == "replaced" and name != "narration.json":
             warnings.append(f"replaced existing output {name}")
@@ -429,6 +454,7 @@ def narrate(
         },
         "total_duration_ms": total_ms,
         "scenes": report_scenes,
+        "approved": sorted(set(approvals) & scene_ids),
         "usage": usage,
         "warnings": warnings,
         "output_dir": str(out),
