@@ -63,6 +63,12 @@ class Captions(_Model):
     # Optional overrides of the preset.
     max_line_chars: int | None = Field(default=None, gt=0)
     max_lines: int | None = Field(default=None, gt=0)
+    # Draw captions into the picture when `storyrig render` runs.
+    burn_in: bool = False
+    # Optional overrides of the preset's burn-in look: type size in pixels, and
+    # the center of the caption block as a fraction of frame height from the top.
+    font_size: int | None = Field(default=None, gt=0)
+    position: float | None = Field(default=None, ge=0, le=1)
 
 
 class Scene(_Model):

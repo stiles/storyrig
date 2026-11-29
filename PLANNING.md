@@ -37,6 +37,7 @@ The CLI and Python API should expose the same underlying functions. Do not requi
 - Typer for the CLI, Pydantic for validation and PyYAML for manifests.
 - ElevenLabs Python SDK for speech synthesis with timestamps.
 - FFmpeg and FFprobe for media processing and inspection.
+- Pillow for drawing burned-in captions, because FFmpeg's text filters are missing from many builds.
 - pytest for tests, Ruff for linting and formatting.
 - GitHub Actions for CI with no paid API calls by default.
 - Defer Remotion or other visual rendering frameworks until the existing quiz pipeline has been inspected.

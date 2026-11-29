@@ -88,7 +88,7 @@ Changing a voice or its settings changes the cache key, so every scene is synthe
 | `storyrig narrate M --replace-approved` | Paid on misses | The only way to replace an approved take. Drops its approval. User's call. |
 | `storyrig captions M` | Free | Needs a current narration. |
 | `storyrig timeline M` | Free | Needs a current narration. |
-| `storyrig render M` | Free | Needs a current narration and a visual for every scene. Writes `video.mp4`. |
+| `storyrig render M` | Free | Needs a current narration and a visual for every scene. Writes `video.mp4`. `--captions` burns captions in. |
 
 All take `--output-dir DIR` (default `output/` beside the manifest). A failed command exits nonzero and says what to do next. If a request may have been billed but failed, Storyrig does not retry; tell the user rather than rerunning.
 
@@ -164,9 +164,11 @@ That build stops if the script in the project's own config and the Storyrig narr
 
 When one still or clip per scene is enough, `storyrig render` builds `video.mp4` itself. Stills are held; clips play at normal speed without their sound, holding the last frame if short and cut if long. A visual that is not the frame's shape is padded (`fit: contain`) or cropped (`fit: cover`), never stretched. The command checks the result with FFprobe and warns about every visual it padded, cropped, held or cut; pass those warnings on. Export visuals at the frame size (1080 × 1920 by default) to avoid them.
 
+Burned-in captions are off unless the manifest sets `captions.burn_in: true` or the command gets `--captions`. The caption preset sets the look (`font`, `font_size`, `color`, `stroke_color`, `stroke_width`, `position`, `margin`); a manifest can override `font_size` and `position` under `captions`. `position` is the center of the caption block as a fraction of frame height from the top, 0.7 by default. Storyrig cannot see the visuals, so extract a frame and check the captions do not cover a chart, label or source line; leave a clear band for them when designing slides. A line too wide for the margins is reported, not shrunk.
+
 ## Limits
 
 - ElevenLabs is the only provider.
 - Each scene is synthesized on its own, so tone can shift slightly between scenes. A new take of one scene (`--regenerate`) or `context: adjacent` is the fix.
 - Word timing splits on spaces; languages written without spaces get one long word per phrase.
-- `render` shows one visual per scene. It does not burn in captions, mix music, keep clip sound or add transitions.
+- `render` shows one visual per scene. It does not mix music, keep clip sound or add transitions. Burned-in captions show a whole cue at a time, with no word highlight.

@@ -1,6 +1,6 @@
 # Agent notes for Storyrig
 
-Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and phases. Phases 1 to 3 (narration, captions, timeline, agent skill) are implemented. Phase 4 is in progress: `render` exists; caption burn-in, `build` and `new` do not. Do not build Phase 5 unless asked.
+Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and phases. Phases 1 to 3 (narration, captions, timeline, agent skill) are implemented. Phase 4 is in progress: `render` and caption burn-in exist; `build` and `new` do not. Do not build Phase 5 unless asked.
 
 ## Rules
 
@@ -34,6 +34,7 @@ uv run storyrig doctor
 - `src/storyrig/approval.py`: approval lock on takes a human has accepted
 - `src/storyrig/audio.py`: FFmpeg and FFprobe helpers
 - `src/storyrig/captions.py`: caption segmentation, SRT, WebVTT and JSON
+- `src/storyrig/overlay.py`: caption images for burn-in, drawn with Pillow
 - `src/storyrig/render.py`: FFmpeg video assembly and FFprobe checks
 - `src/storyrig/timeline.py`: renderer-neutral timeline and frame conversion
 - `src/storyrig/cli.py`: Typer CLI

@@ -17,12 +17,12 @@ storyrig narrate production.yaml              # PAID on cache misses only
 storyrig approve production.yaml              # free: lock the takes the user accepted
 storyrig captions production.yaml             # free
 storyrig timeline production.yaml             # free
-storyrig render production.yaml               # free: video.mp4 from each scene's visual
+storyrig render production.yaml [--captions]  # free: video.mp4 from each scene's visual
 ```
 
 If `storyrig` is not on PATH, use `uv run --project <storyrig checkout> storyrig ...` or install it with `uv tool install <storyrig checkout>`.
 
-Available commands are `doctor`, `validate`, `narrate`, `approve`, `captions`, `timeline` and `render`. `build` and `new` are planned and do not exist yet; do not call them. `render` does not burn in captions yet.
+Available commands are `doctor`, `validate`, `narrate`, `approve`, `captions`, `timeline` and `render`. `build` and `new` are planned and do not exist yet; do not call them.
 
 ## Rules
 
@@ -43,7 +43,7 @@ Available commands are `doctor`, `validate`, `narrate`, `approve`, `captions`, `
 4. **Write the manifest**, one scene per visual, then run `storyrig validate`. Check every statistic, unit, date and name against the data, and keep sources in each scene's `sources` field.
 5. **Get approval** for the script and the dry-run character count, then let the user run `storyrig narrate`, or run it only once they say so.
 6. **Listen before building on it.** Ask the user to play `output/narration.mp3`. Regenerate only the scenes they reject: `--regenerate SCENE_ID`. When they accept the takes, run `storyrig approve` so later edits cannot replace them by accident.
-7. **Run `captions` and `timeline`,** then drive the visuals from `timeline.json`: each scene's `start_ms`, `end_ms` and frame numbers say when its visual is on screen. Use word timing to land a highlight or annotation on the word that names it. Never estimate durations from word counts. If the project has no renderer of its own and one visual per scene is enough, run `storyrig render` and report its warnings about padded, cropped, held or cut visuals.
+7. **Run `captions` and `timeline`,** then drive the visuals from `timeline.json`: each scene's `start_ms`, `end_ms` and frame numbers say when its visual is on screen. Use word timing to land a highlight or annotation on the word that names it. Never estimate durations from word counts. If the project has no renderer of its own and one visual per scene is enough, run `storyrig render` and report its warnings about padded, cropped, held or cut visuals. Burn in captions (`--captions`) only if the user wants them, then check a frame: move `captions.position` if they cover a chart or label.
 8. **Keep the project's look.** Reuse its fonts, colors and renderer. Keep text and key marks out of the areas platform buttons and captions cover.
 9. **Report.** List the files written and every warning from the commands and `build-report.json`. Flag anything you could not verify.
 

@@ -159,6 +159,87 @@ def test_cli_render_reports_the_checked_file(project):
     path = project()
     result = runner.invoke(app, ["render", str(path)])
     assert result.exit_code == 0, result.output
-    assert "180 × 320 at 30 fps, 54 frames, 1.80 s, 3 scene(s)" in result.output
+    assert "180 × 320 at 30 fps, 54 frames, 1.80 s, 3 scene(s), 0 caption" in result.output
     report = (path.parent / "output" / "build-report.json").read_text()
     assert '"render"' in report
+
+
+def caption_pixels(video, frame, look):
+    """Count near-white pixels in the caption strip of one frame."""
+    from PIL import Image
+
+    command = ["ffmpeg", "-v", "error", "-i", str(video)]
+    command += ["-vf", f"select=eq(n\\,{frame})", "-frames:v", "1"]
+    command += ["-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+    data = subprocess.run(command, capture_output=True, check=True).stdout
+    image = Image.frombytes("RGB", (180, 320), data)
+    center = round(320 * look["position"])
+    strip = image.crop((0, center - 20, 180, center + 20))
+    raw = strip.tobytes()
+    return sum(1 for i in range(0, len(raw), 3) if min(raw[i : i + 3]) > 200)
+
+
+def test_burned_captions_appear_only_while_their_cue_runs(project):
+    path = project()
+    result = render(path, burn_captions=True)
+    assert result["captions_burned_in"] == 2 and result["frames"] == 54
+    look = result["caption_look"]
+    assert look["font"] == "built-in" and look["font_size"] == 10
+    video = path.parent / "output" / "video.mp4"
+    # "Hello there." runs 0 to 600 ms (frames 0-17); the pause and the silent
+    # scene follow; "Goodbye." starts at 1400 ms (frame 42).
+    assert caption_pixels(video, 5, look) > 20
+    assert caption_pixels(video, 17, look) > 20
+    assert caption_pixels(video, 18, look) == 0
+    assert caption_pixels(video, 41, look) == 0
+    assert caption_pixels(video, 42, look) > 20
+
+    assert render(path)["captions_burned_in"] == 0  # off unless asked for
+    assert caption_pixels(video, 5, look) == 0
+
+
+def test_burn_in_follows_the_manifest_and_the_preset_look(project, isolated_environment):
+    path = project()
+    path.write_text(
+        path.read_text().replace(
+            "narration:\n  voice", "captions: {burn_in: true, preset: big}\nnarration:\n  voice", 1
+        )
+    )
+    (path.parent / "storyrig.yaml").write_text(
+        "captions:\n  big: {max_line_chars: 32, max_lines: 2, font_size: 40, position: 0.3}\n"
+    )
+    narrate(path, offline=True)
+    result = render(path)
+    assert result["captions_burned_in"] == 2
+    assert result["caption_look"]["font_size"] == 40 and result["caption_look"]["position"] == 0.3
+    # 40 px type cannot fit a 180 px frame, and that is reported, not shrunk.
+    assert any("wider than the frame's margins" in w for w in result["warnings"])
+    assert caption_pixels(path.parent / "output" / "video.mp4", 5, result["caption_look"]) > 100
+
+    path.write_text(
+        path.read_text().replace("preset: big", "preset: big, font_size: 12, position: 0.5")
+    )
+    narrate(path, offline=True)
+    look = render(path)["caption_look"]
+    assert (look["font_size"], look["position"]) == (12, 0.5)  # the manifest wins
+
+
+def test_burn_in_problems_are_actionable(project):
+    path = project()
+    (path.parent / "storyrig.yaml").write_text(
+        "captions:\n  editorial: {font: fonts/missing.ttf}\n"
+    )
+    with pytest.raises(NarrationError, match="font not found: fonts/missing.ttf"):
+        render(path, burn_captions=True)
+    (path.parent / "storyrig.yaml").write_text("captions:\n  editorial: {color: white}\n")
+    with pytest.raises(NarrationError, match="color must be a color like #FFFFFF"):
+        render(path, burn_captions=True)
+    (path.parent / "storyrig.yaml").unlink()
+    path.write_text(
+        path.read_text().replace(
+            "narration:\n  voice", "captions: {enabled: false}\nnarration:\n  voice", 1
+        )
+    )
+    narrate(path, offline=True)
+    with pytest.raises(RenderError, match="Captions are disabled"):
+        render(path, burn_captions=True)

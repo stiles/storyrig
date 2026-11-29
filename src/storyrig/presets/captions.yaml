@@ -1,6 +1,16 @@
 # Built-in caption presets. Override or add presets under `captions:` in the
 # user config or in storyrig.yaml beside the manifest. A manifest can also set
 # captions.max_line_chars and captions.max_lines directly.
+#
+# A preset may also set how `storyrig render` draws burned-in captions:
+#   font: path/to/font.ttf   (default: the font built into Pillow)
+#   font_size: 58            (pixels; default 3% of frame height)
+#   color: "#FFFFFF"
+#   stroke_color: "#000000"
+#   stroke_width: 5          (pixels; default 9% of font_size)
+#   position: 0.7            (center of the block, fraction of height from the top)
+#   margin: 0.08             (clear space each side, fraction of width)
+#   line_spacing: 1.2
 captions:
   # Two balanced lines, suited to vertical video.
   editorial:

@@ -11,6 +11,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,7 @@ from storyrig.audio import AudioToolError, _ffmpeg
 from storyrig.config import Config
 from storyrig.manifest import Manifest
 from storyrig.narration import NarrationError, load_narration, record_stage
+from storyrig.overlay import draw_captions, resolve_look
 from storyrig.timeline import build_timeline
 
 VIDEO_FILE = "video.mp4"
@@ -173,8 +175,39 @@ def plan_render(
     return scenes, warnings
 
 
+def caption_segments(
+    timeline: dict[str, Any], drawn: dict[str, Any]
+) -> tuple[list[tuple[Path, int]], list[str]]:
+    """Lay cue images and blank gaps end to end across the whole video.
+
+    Each segment is an image and a frame count taken from the timeline's
+    absolute frame numbers, so captions stay locked to the picture.
+    """
+    segments: list[tuple[Path, int]] = []
+    warnings: list[str] = []
+    cursor = 0
+    for cue in timeline["captions"]:
+        start, end = max(cue["start_frame"], cursor), cue["end_frame"]
+        if end <= start:
+            warnings.append(f"caption {cue['index']} is shorter than one frame and is not shown")
+            continue
+        if start > cursor:
+            segments.append((drawn["blank"], start - cursor))
+        segments.append((drawn["images"][cue["index"]], end - start))
+        cursor = end
+    if timeline["duration_frames"] > cursor:
+        segments.append((drawn["blank"], timeline["duration_frames"] - cursor))
+    return segments, warnings
+
+
 def ffmpeg_command(
-    scenes: list[dict[str, Any]], manifest: Manifest, audio_path: Path, target: Path
+    scenes: list[dict[str, Any]],
+    manifest: Manifest,
+    audio_path: Path,
+    target: Path,
+    *,
+    captions: list[tuple[Path, int]] | None = None,
+    captions_top: int = 0,
 ) -> list[str]:
     video = manifest.video
     fps = str(video.fps)
@@ -198,10 +231,23 @@ def ffmpeg_command(
             )
         )
     joined = "".join(f"[v{i}]" for i in range(len(scenes)))
-    filters.append(f"{joined}concat=n={len(scenes)}:v=1:a=0[v]")
+    picture = "[v]" if not captions else "[scenes]"
+    filters.append(f"{joined}concat=n={len(scenes)}:v=1:a=0{picture}")
+    inputs = len(scenes)
+    if captions:
+        for offset, (image, frames) in enumerate(captions):
+            index = inputs + offset
+            command += ["-loop", "1", "-framerate", fps, "-i", str(image)]
+            filters.append(
+                f"[{index}:v]format=rgba,trim=end_frame={frames},setpts=PTS-STARTPTS[c{index}]"
+            )
+        joined = "".join(f"[c{inputs + i}]" for i in range(len(captions)))
+        filters.append(f"{joined}concat=n={len(captions)}:v=1:a=0[captions]")
+        filters.append(f"[scenes][captions]overlay=0:{captions_top}:format=auto,format=yuv420p[v]")
+        inputs += len(captions)
     command += ["-i", str(audio_path)]
     command += ["-filter_complex", ";".join(filters)]
-    command += ["-map", "[v]", "-map", f"{len(scenes)}:a"]
+    command += ["-map", "[v]", "-map", f"{inputs}:a"]
     command += ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p"]
     command += ["-r", fps, "-c:a", "aac", "-b:a", "192k"]
     command += ["-movflags", "+faststart", "-f", "mp4", str(target)]
@@ -253,11 +299,14 @@ def render_video(
     manifest_path: str | Path,
     *,
     output_dir: str | Path | None = None,
+    burn_captions: bool | None = None,
     config: Config | None = None,
 ) -> dict[str, Any]:
     """Assemble ``video.mp4`` from built narration and the manifest's visuals.
 
     Requires ``narrate`` for the current manifest. Makes no provider request.
+    Captions are drawn into the picture when ``burn_captions`` is true, or
+    when it is left unset and the manifest sets ``captions.burn_in``.
     The file is encoded beside its destination, checked with FFprobe and only
     then moved into place, so a failed render never replaces a good video.
     """
@@ -270,22 +319,44 @@ def render_video(
             f"{audio_path} is missing. Run `storyrig narrate` first (cached scenes cost nothing)."
         )
     scenes, warnings = plan_render(manifest, outputs.manifest_path, timeline)
+    burn = manifest.captions.burn_in if burn_captions is None else burn_captions
+    if burn and not manifest.captions.enabled:
+        raise RenderError("Captions are disabled in the manifest, so there is nothing to burn in.")
+    look = resolve_look(manifest, outputs.config, outputs.manifest_path.parent) if burn else None
 
     target = out / VIDEO_FILE
     staging = out / f".{VIDEO_FILE}.{os.getpid()}.tmp"
     existed = target.exists()
-    try:
-        _run(ffmpeg_command(scenes, manifest, audio_path, staging), "ffmpeg")
-        checks = check_video(staging, manifest, timeline)
-        os.replace(staging, target)
-    finally:
-        staging.unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory(prefix="storyrig-captions-") as folder:
+        segments, top = None, 0
+        if look is not None and timeline["captions"]:
+            drawn = draw_captions(
+                timeline["captions"],
+                look,
+                width=manifest.video.width,
+                height=manifest.video.height,
+                folder=Path(folder),
+            )
+            segments, skipped = caption_segments(timeline, drawn)
+            warnings += drawn["warnings"] + skipped
+            top = drawn["top"]
+        command = ffmpeg_command(
+            scenes, manifest, audio_path, staging, captions=segments, captions_top=top
+        )
+        try:
+            _run(command, "ffmpeg")
+            checks = check_video(staging, manifest, timeline)
+            os.replace(staging, target)
+        finally:
+            staging.unlink(missing_ok=True)
 
     files = {VIDEO_FILE: "replaced" if existed else "created"}
     record_stage(out, "render", files, warnings)
     return {
         **checks,
         "scenes": len(scenes),
+        "captions_burned_in": len(timeline["captions"]) if burn else 0,
+        "caption_look": look.to_dict() if look else None,
         "file": str(target),
         "files": files,
         "warnings": warnings,

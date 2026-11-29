@@ -292,15 +292,26 @@ def timeline(manifest: ManifestArg, output_dir: OutputDirOption = None) -> None:
 
 
 @app.command(name="render")
-def render_command(manifest: ManifestArg, output_dir: OutputDirOption = None) -> None:
+def render_command(
+    manifest: ManifestArg,
+    output_dir: OutputDirOption = None,
+    captions: Annotated[
+        bool | None,
+        typer.Option(
+            "--captions/--no-captions",
+            help="Burn captions into the picture [default: captions.burn_in in the manifest].",
+        ),
+    ] = None,
+) -> None:
     """Assemble video.mp4 from built narration and the manifest's visuals."""
     try:
-        result = render_video(manifest, output_dir=output_dir)
+        result = render_video(manifest, output_dir=output_dir, burn_captions=captions)
     except (ManifestError, ConfigError, NarrationError, AudioToolError, RenderError) as exc:
         _fail(str(exc))
     _warn(result["warnings"])
     typer.echo(
         f"Wrote {result['file']}: {result['width']} × {result['height']} at {result['fps']:g} fps, "
         f"{result['frames']} frames, {result['duration_ms'] / 1000:.2f} s, "
-        f"{result['scenes']} scene(s). Checked with FFprobe."
+        f"{result['scenes']} scene(s), {result['captions_burned_in']} caption(s) burned in. "
+        "Checked with FFprobe."
     )

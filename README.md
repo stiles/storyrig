@@ -18,7 +18,7 @@ Phases 1 to 3 (narration, captions, timeline and the agent skill) are implemente
 | `storyrig approve` | Available |
 | `storyrig captions` | Available |
 | `storyrig timeline` | Available |
-| `storyrig render` | Available, without burned-in captions |
+| `storyrig render` | Available |
 | `storyrig build`, `new` | Planned (Phase 4) |
 
 ## Requirements
@@ -86,7 +86,7 @@ Scene fields:
 - `visual`: the still or clip for the scene. `fit` optionally overrides `video.fit` for it.
 - `notes`, `sources`: carried for your records.
 
-Caption fields: `enabled`, `preset`, `max_line_chars` and `max_lines`.
+Caption fields: `enabled`, `preset`, `max_line_chars`, `max_lines`, and for `render`: `burn_in`, `font_size` and `position`.
 
 Narration fields: `provider`, `voice`, `voice_id`, `model`, `output_format`, `language_code`, `seed`, `settings`, `pronunciation_dictionaries` (a list of `{id, version_id}`) and `context` (see [Continuity between scenes](#continuity-between-scenes)). `video` defaults to 1080 × 1920 at 30 fps, with `fit: contain` and `background: "#000000"` (see [Render](#render)).
 
@@ -187,7 +187,7 @@ Times are integer milliseconds. Frame numbers are computed from absolute positio
 ## Render
 
 ```bash
-storyrig render production.yaml [--output-dir DIR]
+storyrig render production.yaml [--output-dir DIR] [--captions | --no-captions]
 ```
 
 Writes `video.mp4` (H.264 and AAC) from the narration already built and each scene's `visual`. It makes no provider request. Every scene needs a visual that exists; a scene without one stops the render with a list of what is missing.
@@ -197,7 +197,30 @@ Writes `video.mp4` (H.264 and AAC) from the narration already built and each sce
 - **Fit:** a visual that is not the frame's shape is padded with `video.background` (`fit: contain`, the default) or cropped to fill (`fit: cover`). Set `fit` under `video`, or on one scene. Either way the command tells you which visuals were affected. Nothing is stretched.
 - **Checks:** the file is encoded beside its destination and inspected with FFprobe: size, frame rate, exact frame count, and audio length to within one frame or 50 ms, whichever is larger. Only then does it replace an existing `video.mp4`.
 
-Captions are not burned in yet; upload `captions.srt` or `captions.vtt` alongside the video.
+### Burned-in captions
+
+Set `captions.burn_in: true` in the manifest, or pass `--captions`, to draw the caption cues into the picture. They appear and disappear on the frames the timeline gives for each cue. Without it, upload `captions.srt` or `captions.vtt` alongside the video.
+
+The caption preset controls the look as well as the line lengths:
+
+```yaml
+# storyrig.yaml beside the manifest, or config.yaml
+captions:
+  editorial:
+    font: fonts/YourFont-Bold.ttf   # absolute, or relative to the manifest or config folder
+    font_size: 58                   # pixels; default is 3% of frame height
+    color: "#FFFFFF"
+    stroke_color: "#000000"
+    stroke_width: 5                 # pixels; default is 9% of font_size
+    position: 0.7                   # center of the block, as a fraction of height from the top
+    margin: 0.08                    # clear space on each side, as a fraction of width
+```
+
+A manifest can override `font_size` and `position` under `captions` for one story. With no `font`, Storyrig uses the font built into Pillow. Only use fonts you are licensed to use.
+
+Storyrig does not know what your visuals look like. The default position keeps captions above the lower fifth of the frame, which may sit on top of a chart; look at the video and move `position` to a clear band. A line too wide for the margins is drawn as is and reported, never shrunk: lower `max_line_chars` or `font_size`.
+
+Captions are drawn with Pillow, so burn-in does not depend on how your FFmpeg was built.
 
 ## Voices and configuration
 
@@ -299,7 +322,8 @@ The key is read from the environment or from a `.env` file at the repository roo
 - Each scene is synthesized independently, so prosody can differ slightly across scene boundaries. `narration.context: adjacent` reduces this.
 - Words are split on whitespace, so languages written without spaces produce one long word per phrase.
 - `narration.mp3` carries a few tens of milliseconds of encoder padding at the end. `narration.wav` matches the timeline exactly.
-- `render` does not burn in captions, mix music, keep a clip's own sound or add transitions. It holds or plays one visual per scene.
+- `render` does not mix music, keep a clip's own sound or add transitions. It holds or plays one visual per scene.
+- Burned-in captions show a whole cue at a time. There is no word-by-word highlight, background box or right-to-left shaping.
 - The approval lock covers scene audio in the output directory it was recorded in. A scene that is not approved is replaced when it changes, and the replacement is listed in the build report warnings.
 
 ## License
