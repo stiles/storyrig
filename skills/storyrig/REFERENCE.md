@@ -78,6 +78,7 @@ Changing a voice or its settings changes the cache key, so every scene is synthe
 | Command | Cost | Notes |
 | --- | --- | --- |
 | `storyrig doctor` | Free | Checks FFmpeg, the key, config and voices. |
+| `storyrig new ID` | Free | Writes `ID/production.yaml` with placeholder narration to replace. Never overwrites. |
 | `storyrig validate M` | Free | Schema check; warns about missing visuals. |
 | `storyrig narrate M --dry-run` | Free | Per-scene cache status and billable characters. |
 | `storyrig narrate M` | Paid on misses | One request per uncached scene. |
@@ -88,6 +89,7 @@ Changing a voice or its settings changes the cache key, so every scene is synthe
 | `storyrig narrate M --replace-approved` | Paid on misses | The only way to replace an approved take. Drops its approval. User's call. |
 | `storyrig captions M` | Free | Needs a current narration. |
 | `storyrig timeline M` | Free | Needs a current narration. |
+| `storyrig build M` | Paid on misses | `narrate`, `captions`, `timeline`, then `render` if any scene has a visual. `--offline` makes it free or fail. |
 | `storyrig render M` | Free | Needs a current narration and a visual for every scene. Writes `video.mp4`. `--captions` burns captions in. |
 
 All take `--output-dir DIR` (default `output/` beside the manifest). A failed command exits nonzero and says what to do next. If a request may have been billed but failed, Storyrig does not retry; tell the user rather than rerunning.

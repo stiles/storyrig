@@ -1,0 +1,41 @@
+# A narrated data story, one visual per scene. Replace every line of narration:
+# the text below is a placeholder and will be spoken as written.
+#
+#   storyrig validate production.yaml
+#   storyrig narrate production.yaml --dry-run   # free: characters that would be billed
+#   storyrig build production.yaml               # narration (paid on new text), captions,
+#                                                # timeline and, with visuals, video.mp4
+schema_version: 1
+id: {id}
+video:
+  width: 1080
+  height: 1920
+  fps: 30
+narration:
+  provider: elevenlabs
+  voice: documentary        # a preset alias; `storyrig doctor` lists them
+captions:
+  preset: editorial
+  burn_in: false            # true draws captions into video.mp4
+scenes:
+  # Cover: a claim worth arguing with.
+  - id: cover
+    narration: Replace this with the claim your story makes.
+    # visual: slides/01-cover.png
+    pause_after_s: 0.5
+  # The normal pattern. Say what the chart shows before what it means.
+  - id: pattern
+    narration: Replace this with what the first chart shows.
+    # visual: slides/02-pattern.png
+    pause_after_s: 0.5
+    sources: []
+  # The twist, then this year's numbers. Every figure needs a source.
+  - id: finding
+    narration: Replace this with the finding.
+    # visual: slides/03-finding.png
+    pause_after_s: 0.5
+    sources: []
+  # Where to find more.
+  - id: outro
+    narration: Replace this with where viewers can find more.
+    # visual: slides/04-outro.png

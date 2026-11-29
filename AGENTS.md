@@ -1,6 +1,6 @@
 # Agent notes for Storyrig
 
-Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and phases. Phases 1 to 3 (narration, captions, timeline, agent skill) are implemented. Phase 4 is in progress: `render` and caption burn-in exist; `build` and `new` do not. Do not build Phase 5 unless asked.
+Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and phases. Phases 1 to 4 (narration, captions, timeline, agent skill, video assembly) are implemented, except Phase 4's safe-area preview and branding presets. Do not build Phase 5 unless asked.
 
 ## Rules
 
@@ -29,6 +29,7 @@ uv run storyrig doctor
 - `src/storyrig/config.py`: config layers, credentials, voice presets
 - `src/storyrig/providers/`: provider interface and the ElevenLabs adapter
 - `src/storyrig/alignment.py`: alignment validation and word timing
+- `src/storyrig/build.py`: `build` (all stages in order) and `new` (scaffold from `templates/`)
 - `src/storyrig/cache.py`: content-addressed audio cache
 - `src/storyrig/narration.py`: planning, synthesis, audio assembly and output files
 - `src/storyrig/approval.py`: approval lock on takes a human has accepted
@@ -38,7 +39,7 @@ uv run storyrig doctor
 - `src/storyrig/render.py`: FFmpeg video assembly and FFprobe checks
 - `src/storyrig/timeline.py`: renderer-neutral timeline and frame conversion
 - `src/storyrig/cli.py`: Typer CLI
-- `src/storyrig/presets/`: built-in presets, packaged with the wheel
+- `src/storyrig/presets/`, `src/storyrig/templates/`: built-in presets and manifest templates, packaged with the wheel
 - `skills/storyrig/`: the agent skill for consuming projects. Update it when commands, manifest fields or the timeline format change.
 
 Anything that changes synthesized audio must be part of `SynthesisRequest.cache_payload()`. Bump `CACHE_SCHEMA_VERSION` if the meaning of a cache entry changes.

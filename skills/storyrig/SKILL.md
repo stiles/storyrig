@@ -22,11 +22,11 @@ storyrig render production.yaml [--captions]  # free: video.mp4 from each scene'
 
 If `storyrig` is not on PATH, use `uv run --project <storyrig checkout> storyrig ...` or install it with `uv tool install <storyrig checkout>`.
 
-Available commands are `doctor`, `validate`, `narrate`, `approve`, `captions`, `timeline` and `render`. `build` and `new` are planned and do not exist yet; do not call them.
+Available commands are `doctor`, `new`, `validate`, `narrate`, `approve`, `captions`, `timeline`, `render` and `build`.
 
 ## Rules
 
-- **Never run a paid `storyrig narrate` without the user's explicit approval** of both the narration text and the cost. Show the `--dry-run` output first. `--force` and `--regenerate` are paid too and replace the existing take.
+- **Never run a paid `storyrig narrate` or `storyrig build` without the user's explicit approval** of both the narration text and the cost. Show the `--dry-run` output first. `build` synthesizes any uncached scene, so run it with `--offline` unless the user has approved the cost. `--force` and `--regenerate` are paid too and replace the existing take.
 - **Never pass `--replace-approved` or run `storyrig approve --revoke` on your own.** Approval is the user's decision. If `narrate` refuses because a take is approved, stop and ask. Run `storyrig approve` only when the user says a take is accepted.
 - **Never invent data.** Every number, date, place name and ranking in the script must trace to the project's own data or a cited source. If you cannot find it, ask.
 - **Never change approved narration silently.** Propose edits and wait.

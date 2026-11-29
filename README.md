@@ -8,7 +8,7 @@ It is not a video editor and it does not draw. Your project makes its own visual
 
 ## Status
 
-Phases 1 to 3 (narration, captions, timeline and the agent skill) are implemented. Phase 4 (video assembly) is in progress. See [PLANNING.md](PLANNING.md) for the full roadmap.
+Phases 1 to 4 (narration, captions, timeline, the agent skill and video assembly) are implemented. See [PLANNING.md](PLANNING.md) for the full roadmap.
 
 | Command | Status |
 | --- | --- |
@@ -19,7 +19,8 @@ Phases 1 to 3 (narration, captions, timeline and the agent skill) are implemente
 | `storyrig captions` | Available |
 | `storyrig timeline` | Available |
 | `storyrig render` | Available |
-| `storyrig build`, `new` | Planned (Phase 4) |
+| `storyrig build` | Available |
+| `storyrig new` | Available |
 
 ## Requirements
 
@@ -222,6 +223,17 @@ Storyrig does not know what your visuals look like. The default position keeps c
 
 Captions are drawn with Pillow, so burn-in does not depend on how your FFmpeg was built.
 
+## Build and new
+
+```bash
+storyrig new ID [--dir DIR] [--template data-story]
+storyrig build production.yaml [--output-dir DIR] [--offline] [--captions | --no-captions]
+```
+
+`new` writes a `production.yaml` to fill in, in a new folder named after the ID. Its narration is placeholder text; replace it before synthesizing. It never overwrites an existing manifest.
+
+`build` runs `narrate`, `captions`, `timeline` and `render` in order and stops at the first failure. It is paid for any scene not in the cache, exactly as `narrate` is, and prints the same per-scene plan first; use `storyrig narrate --dry-run` to see the cost without spending, or `--offline` to refuse new synthesis. The video is rendered when at least one scene has a visual and skipped for a narration-only manifest. Approved takes are protected as usual. `--force`, `--regenerate`, `--replace-approved` and `--prune` belong to `narrate`.
+
 ## Voices and configuration
 
 A voice preset maps a readable alias to a provider voice ID and optional settings. Later layers override earlier ones:
@@ -288,7 +300,16 @@ Everything the skill describes can also be done by hand with the CLI.
 The CLI and the Python API call the same functions.
 
 ```python
-from storyrig import approve, narrate, plan_narration, render_video, write_captions, write_timeline
+from storyrig import (
+    approve,
+    build,
+    narrate,
+    new_production,
+    plan_narration,
+    render_video,
+    write_captions,
+    write_timeline,
+)
 
 plan = plan_narration("production.yaml")
 print(plan.billable_characters)
@@ -298,6 +319,8 @@ approve("production.yaml")
 write_captions("production.yaml")
 write_timeline("production.yaml")
 render_video("production.yaml")
+
+build("production.yaml", offline=True)  # all four stages
 ```
 
 ## Development

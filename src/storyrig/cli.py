@@ -13,10 +13,17 @@ import storyrig
 from storyrig import audio
 from storyrig.approval import approval_conflicts, approve, load_approvals
 from storyrig.audio import AudioToolError
+from storyrig.build import build, new_production, templates
 from storyrig.captions import write_captions
 from storyrig.config import ConfigError, load_config, user_config_dir
 from storyrig.manifest import ManifestError, load_manifest, manifest_warnings
-from storyrig.narration import NarrationError, narrate, plan_narration, resolve_output_dir
+from storyrig.narration import (
+    NarrationError,
+    NarrationPlan,
+    narrate,
+    plan_narration,
+    resolve_output_dir,
+)
 from storyrig.render import RenderError, render_video
 from storyrig.timeline import write_timeline
 
@@ -43,6 +50,22 @@ def _fail(message: str) -> None:
 def _warn(messages: list[str]) -> None:
     for message in messages:
         typer.secho(f"Warning: {message}", fg=typer.colors.YELLOW, err=True)
+
+
+def _echo_plan(plan: NarrationPlan) -> None:
+    for item in plan.scenes:
+        if item.request is None:
+            state = "silent"
+        elif item.will_synthesize:
+            state = "regenerate" if item.cached else "synthesize"
+        else:
+            state = "cached"
+        count = len(item.request.text) if item.request else 0
+        typer.echo(f"  {item.scene.id:<24} {state:<11} {count:>6} chars")
+    typer.echo(
+        f"{len(plan.to_synthesize)} scene(s) to synthesize, {plan.cache_hits} cached, "
+        f"{plan.billable_characters} billable input characters"
+    )
 
 
 def _version(value: bool) -> None:
@@ -189,19 +212,7 @@ def narrate_command(
         if offline and (force or regenerate):
             _fail("--offline cannot be combined with --force or --regenerate.")
         plan = plan_narration(manifest, force=force, regenerate=regenerate)
-        for item in plan.scenes:
-            if item.request is None:
-                state = "silent"
-            elif item.will_synthesize:
-                state = "regenerate" if item.cached else "synthesize"
-            else:
-                state = "cached"
-            count = len(item.request.text) if item.request else 0
-            typer.echo(f"  {item.scene.id:<24} {state:<11} {count:>6} chars")
-        typer.echo(
-            f"{len(plan.to_synthesize)} scene(s) to synthesize, {plan.cache_hits} cached, "
-            f"{plan.billable_characters} billable input characters"
-        )
+        _echo_plan(plan)
         if plan.manifest.narration.context == "adjacent":
             typer.echo(
                 "Context: adjacent. Editing a scene also re-synthesizes the scenes beside it."
@@ -315,3 +326,65 @@ def render_command(
         f"{result['scenes']} scene(s), {result['captions_burned_in']} caption(s) burned in. "
         "Checked with FFprobe."
     )
+
+
+@app.command(name="build")
+def build_command(
+    manifest: ManifestArg,
+    output_dir: OutputDirOption = None,
+    offline: Annotated[
+        bool, typer.Option("--offline", help="Use only cached audio; fail on any cache miss.")
+    ] = False,
+    captions: Annotated[
+        bool | None,
+        typer.Option(
+            "--captions/--no-captions",
+            help="Burn captions into the picture [default: captions.burn_in in the manifest].",
+        ),
+    ] = None,
+) -> None:
+    """Run narrate, captions, timeline and render in order. Paid on new text."""
+    try:
+        _echo_plan(plan_narration(manifest))
+        result = build(manifest, output_dir=output_dir, offline=offline, burn_captions=captions)
+    except (ManifestError, ConfigError, NarrationError, AudioToolError, RenderError) as exc:
+        _fail(str(exc))
+    _warn(result["warnings"])
+    stages = result["stages"]
+    typer.echo(
+        f"Narration: {stages['narrate']['total_duration_ms'] / 1000:.2f} s, "
+        f"{result['synthesized_characters']} character(s) synthesized"
+    )
+    typer.echo(f"Captions: {stages['captions']['cues']} cue(s)")
+    typer.echo(f"Timeline: {stages['timeline']['duration_frames']} frames")
+    if result["rendered"]:
+        video = stages["render"]
+        typer.echo(
+            f"Video: {video['file']} ({video['width']} × {video['height']}, "
+            f"{video['captions_burned_in']} caption(s) burned in). Checked with FFprobe."
+        )
+    else:
+        typer.echo("Video: skipped, because no scene has a visual.")
+    typer.echo(f"Output: {result['output_dir']}")
+
+
+@app.command()
+def new(
+    production_id: Annotated[
+        str, typer.Argument(metavar="ID", help="ID of the production; also the folder name.")
+    ],
+    directory: Annotated[
+        Path | None,
+        typer.Option("--dir", help="Folder to create the manifest in [default: ./ID]."),
+    ] = None,
+    template: Annotated[
+        str, typer.Option("--template", help=f"One of: {', '.join(templates())}.")
+    ] = "data-story",
+) -> None:
+    """Start a production: write a production.yaml to fill in."""
+    try:
+        path = new_production(production_id, directory=directory, template=template)
+    except ManifestError as exc:
+        _fail(str(exc))
+    typer.echo(f"Wrote {path}")
+    typer.echo("Replace the placeholder narration, then run `storyrig validate` on it.")

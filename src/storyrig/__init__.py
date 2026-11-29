@@ -8,6 +8,7 @@ except PackageNotFoundError:  # running from a source tree without installation
     __version__ = "0.0.0"
 
 from storyrig.approval import approve  # noqa: E402
+from storyrig.build import build, new_production  # noqa: E402
 from storyrig.captions import write_captions  # noqa: E402
 from storyrig.manifest import Manifest, ManifestError, load_manifest  # noqa: E402
 from storyrig.narration import NarrationError, narrate, plan_narration  # noqa: E402
@@ -20,8 +21,10 @@ __all__ = [
     "NarrationError",
     "__version__",
     "approve",
+    "build",
     "load_manifest",
     "narrate",
+    "new_production",
     "plan_narration",
     "render_video",
     "write_captions",
