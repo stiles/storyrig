@@ -11,6 +11,7 @@ from storyrig.approval import approve  # noqa: E402
 from storyrig.captions import write_captions  # noqa: E402
 from storyrig.manifest import Manifest, ManifestError, load_manifest  # noqa: E402
 from storyrig.narration import NarrationError, narrate, plan_narration  # noqa: E402
+from storyrig.render import render_video  # noqa: E402
 from storyrig.timeline import write_timeline  # noqa: E402
 
 __all__ = [
@@ -22,6 +23,7 @@ __all__ = [
     "load_manifest",
     "narrate",
     "plan_narration",
+    "render_video",
     "write_captions",
     "write_timeline",
 ]

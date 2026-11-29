@@ -2,13 +2,13 @@
 
 *Different stories. Same rig.*
 
-Storyrig is an open-source, local-first production toolkit for narrated videos, data stories and visual explainers. This release is a narration and timing toolkit: it turns a script into speech, captions and a frame-accurate timeline, and caches every result so the same text is never paid for twice.
+Storyrig is an open-source, local-first production toolkit for narrated videos, data stories and visual explainers. It turns a script into speech, captions and a frame-accurate timeline, and caches every result so the same text is never paid for twice. It can also assemble the stills or clips you supply into a video cut to that timeline.
 
-It is not a video editor. Your project keeps its own visuals and rendering pipeline.
+It is not a video editor and it does not draw. Your project makes its own visuals, and can keep its own rendering pipeline.
 
 ## Status
 
-Phases 1 to 3 (narration, captions, timeline and the agent skill) are implemented. See [PLANNING.md](PLANNING.md) for the full roadmap.
+Phases 1 to 3 (narration, captions, timeline and the agent skill) are implemented. Phase 4 (video assembly) is in progress. See [PLANNING.md](PLANNING.md) for the full roadmap.
 
 | Command | Status |
 | --- | --- |
@@ -18,7 +18,8 @@ Phases 1 to 3 (narration, captions, timeline and the agent skill) are implemente
 | `storyrig approve` | Available |
 | `storyrig captions` | Available |
 | `storyrig timeline` | Available |
-| `storyrig render`, `build`, `new` | Planned (Phase 4) |
+| `storyrig render` | Available, without burned-in captions |
+| `storyrig build`, `new` | Planned (Phase 4) |
 
 ## Requirements
 
@@ -47,6 +48,7 @@ storyrig narrate production.yaml             # all cached: no request, no cost
 storyrig approve production.yaml             # lock the takes you have listened to
 storyrig captions production.yaml            # SRT, WebVTT and word-level JSON
 storyrig timeline production.yaml            # timeline.json for your renderer
+storyrig render production.yaml              # video.mp4, if every scene has a visual
 ```
 
 During development, use `uv run storyrig ...` from the checkout. Other Python projects can depend on a pinned Git revision of `git+https://github.com/stiles/storyrig`.
@@ -81,11 +83,12 @@ Scene fields:
 
 - `narration`: the approved script text. `spoken_text` optionally replaces it for synthesis, for pronunciation fixes; captions still show `narration`. `display_text` optionally sets the caption text explicitly.
 - `pause_after_s`: silence after the scene. `duration_s`: length of a silent scene.
-- `visual`, `notes`, `sources`: carried for your renderer and your records.
+- `visual`: the still or clip for the scene. `fit` optionally overrides `video.fit` for it.
+- `notes`, `sources`: carried for your records.
 
 Caption fields: `enabled`, `preset`, `max_line_chars` and `max_lines`.
 
-Narration fields: `provider`, `voice`, `voice_id`, `model`, `output_format`, `language_code`, `seed`, `settings`, `pronunciation_dictionaries` (a list of `{id, version_id}`) and `context` (see [Continuity between scenes](#continuity-between-scenes)). `video` defaults to 1080 × 1920 at 30 fps.
+Narration fields: `provider`, `voice`, `voice_id`, `model`, `output_format`, `language_code`, `seed`, `settings`, `pronunciation_dictionaries` (a list of `{id, version_id}`) and `context` (see [Continuity between scenes](#continuity-between-scenes)). `video` defaults to 1080 × 1920 at 30 fps, with `fit: contain` and `background: "#000000"` (see [Render](#render)).
 
 Unknown keys, duplicate scene IDs, invalid dimensions, negative pauses and unknown schema versions are rejected.
 
@@ -134,6 +137,8 @@ output/
 └── build-report.json          # settings, hashes, cache hits, usage and warnings
 ```
 
+`captions`, `timeline` and `render` add their own files to the same directory.
+
 Each scene is decoded once to PCM and the scenes and pauses are joined in that form, so audio is never re-encoded scene by scene. Scene offsets come from the sample count of the decoded audio, never from an estimate of reading speed.
 
 ## Approving takes
@@ -179,6 +184,21 @@ Writes `timeline.json`, a renderer-neutral description of the production with th
 
 Times are integer milliseconds. Frame numbers are computed from absolute positions as `floor(ms × fps / 1000 + 0.5)`, with exclusive end frames, so consecutive scenes always meet on the same frame and rounding never accumulates.
 
+## Render
+
+```bash
+storyrig render production.yaml [--output-dir DIR]
+```
+
+Writes `video.mp4` (H.264 and AAC) from the narration already built and each scene's `visual`. It makes no provider request. Every scene needs a visual that exists; a scene without one stops the render with a list of what is missing.
+
+- **Timing:** each scene is shown for exactly its frame count in the timeline, so scene changes land on the same frames `timeline.json` reports. `narration.wav` is the audio track.
+- **Stills** (PNG, JPEG, WebP) are held for the scene. **Clips** (MP4, MOV, WebM) play from their start at normal speed, without their own sound. A clip shorter than its scene holds its last frame; a longer one is cut at the scene's end. Both are reported as warnings. Nothing is sped up or slowed down.
+- **Fit:** a visual that is not the frame's shape is padded with `video.background` (`fit: contain`, the default) or cropped to fill (`fit: cover`). Set `fit` under `video`, or on one scene. Either way the command tells you which visuals were affected. Nothing is stretched.
+- **Checks:** the file is encoded beside its destination and inspected with FFprobe: size, frame rate, exact frame count, and audio length to within one frame or 50 ms, whichever is larger. Only then does it replace an existing `video.mp4`.
+
+Captions are not burned in yet; upload `captions.srt` or `captions.vtt` alongside the video.
+
 ## Voices and configuration
 
 A voice preset maps a readable alias to a provider voice ID and optional settings. Later layers override earlier ones:
@@ -217,7 +237,7 @@ Only failures where the request certainly was not processed (rate limiting, conn
 
 ## Using it from another project
 
-Storyrig does not draw or render. A project keeps its own visuals and video pipeline, keeps a `production.yaml` beside its story, and reads `timeline.json` to learn when each scene starts.
+Storyrig does not draw. A project makes its own visuals and keeps a `production.yaml` beside its story. If one still or clip per scene is enough, `storyrig render` assembles the video. A project with its own video pipeline reads `timeline.json` instead to learn when each scene starts.
 
 - **Slides or stills:** hold each scene's image from its `start_frame` to its `end_frame`, with `narration.wav` as the audio track.
 - **Animated charts or maps:** start each scene's animation at its `start_ms` and trigger reveals from the word timing.
@@ -245,7 +265,7 @@ Everything the skill describes can also be done by hand with the CLI.
 The CLI and the Python API call the same functions.
 
 ```python
-from storyrig import approve, narrate, plan_narration, write_captions, write_timeline
+from storyrig import approve, narrate, plan_narration, render_video, write_captions, write_timeline
 
 plan = plan_narration("production.yaml")
 print(plan.billable_characters)
@@ -254,6 +274,7 @@ report = narrate("production.yaml", offline=True)
 approve("production.yaml")
 write_captions("production.yaml")
 write_timeline("production.yaml")
+render_video("production.yaml")
 ```
 
 ## Development
@@ -278,8 +299,7 @@ The key is read from the environment or from a `.env` file at the repository roo
 - Each scene is synthesized independently, so prosody can differ slightly across scene boundaries. `narration.context: adjacent` reduces this.
 - Words are split on whitespace, so languages written without spaces produce one long word per phrase.
 - `narration.mp3` carries a few tens of milliseconds of encoder padding at the end. `narration.wav` matches the timeline exactly.
-- Storyrig does not burn captions into video or mix music.
-- No rendering yet: `timeline.json` and the caption files are for your own renderer (Phase 4 adds FFmpeg assembly).
+- `render` does not burn in captions, mix music, keep a clip's own sound or add transitions. It holds or plays one visual per scene.
 - The approval lock covers scene audio in the output directory it was recorded in. A scene that is not approved is replaced when it changes, and the replacement is listed in the build report warnings.
 
 ## License

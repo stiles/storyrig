@@ -8,7 +8,7 @@ A production is one YAML file, by convention `production.yaml`, kept in the cons
 schema_version: 1
 id: la-fall-heat            # letters, digits, hyphens, underscores
 project: tiktoks            # optional label
-video: {width: 1080, height: 1920, fps: 30}   # these are the defaults
+video: {width: 1080, height: 1920, fps: 30}   # the defaults; also fit and background
 narration:
   provider: elevenlabs
   voice: documentary        # a preset alias; `storyrig doctor` lists them
@@ -35,7 +35,8 @@ scenes:
 | `narration` | The approved script text. Shown in captions. |
 | `spoken_text` | Sent to the voice instead of `narration`, to fix pronunciation. Captions still show `narration`. |
 | `display_text` | Explicit caption text, when it should differ from both. |
-| `visual` | Path to the image or clip for this scene. Carried into the timeline. |
+| `visual` | Path to the image or clip for this scene. Carried into the timeline and used by `render`. |
+| `fit` | `contain` (pad) or `cover` (crop) for this scene's visual in `render`. Defaults to `video.fit`, which defaults to `contain`. |
 | `pause_after_s` | Silence after the scene. Half a second or so reads as a slide change. |
 | `duration_s` | Length of a silent scene. Not allowed with `narration`. |
 | `notes`, `sources` | Editorial record. Never spoken. |
@@ -87,6 +88,7 @@ Changing a voice or its settings changes the cache key, so every scene is synthe
 | `storyrig narrate M --replace-approved` | Paid on misses | The only way to replace an approved take. Drops its approval. User's call. |
 | `storyrig captions M` | Free | Needs a current narration. |
 | `storyrig timeline M` | Free | Needs a current narration. |
+| `storyrig render M` | Free | Needs a current narration and a visual for every scene. Writes `video.mp4`. |
 
 All take `--output-dir DIR` (default `output/` beside the manifest). A failed command exits nonzero and says what to do next. If a request may have been billed but failed, Storyrig does not retry; tell the user rather than rerunning.
 
@@ -101,6 +103,7 @@ output/
 ├── narration.json               scene offsets in integer milliseconds
 ├── captions.srt / .vtt / .json  cues; the JSON has per-word timing
 ├── timeline.json                what a renderer reads
+├── video.mp4                    from `render`: one visual per scene, cut to the timeline
 ├── approvals.json               takes the user approved; narrate will not replace them
 └── build-report.json            settings, cache hits, usage, warnings
 ```
@@ -157,9 +160,13 @@ uv run tiktoks voiceover build --config content/stories/<slug>/voiceover.yaml --
 
 That build stops if the script in the project's own config and the Storyrig narration differ, so the two cannot drift apart.
 
+### No renderer: `storyrig render`
+
+When one still or clip per scene is enough, `storyrig render` builds `video.mp4` itself. Stills are held; clips play at normal speed without their sound, holding the last frame if short and cut if long. A visual that is not the frame's shape is padded (`fit: contain`) or cropped (`fit: cover`), never stretched. The command checks the result with FFprobe and warns about every visual it padded, cropped, held or cut; pass those warnings on. Export visuals at the frame size (1080 × 1920 by default) to avoid them.
+
 ## Limits
 
 - ElevenLabs is the only provider.
 - Each scene is synthesized on its own, so tone can shift slightly between scenes. A new take of one scene (`--regenerate`) or `context: adjacent` is the fix.
 - Word timing splits on spaces; languages written without spaces get one long word per phrase.
-- Storyrig does not render video.
+- `render` shows one visual per scene. It does not burn in captions, mix music, keep clip sound or add transitions.

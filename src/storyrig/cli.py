@@ -17,6 +17,7 @@ from storyrig.captions import write_captions
 from storyrig.config import ConfigError, load_config, user_config_dir
 from storyrig.manifest import ManifestError, load_manifest, manifest_warnings
 from storyrig.narration import NarrationError, narrate, plan_narration, resolve_output_dir
+from storyrig.render import RenderError, render_video
 from storyrig.timeline import write_timeline
 
 app = typer.Typer(
@@ -287,4 +288,19 @@ def timeline(manifest: ManifestArg, output_dir: OutputDirOption = None) -> None:
         f"Wrote timeline.json to {result['output_dir']}: {result['scenes']} scene(s), "
         f"{result['captions']} caption(s), {result['duration_ms'] / 1000:.2f} s, "
         f"{result['duration_frames']} frames"
+    )
+
+
+@app.command(name="render")
+def render_command(manifest: ManifestArg, output_dir: OutputDirOption = None) -> None:
+    """Assemble video.mp4 from built narration and the manifest's visuals."""
+    try:
+        result = render_video(manifest, output_dir=output_dir)
+    except (ManifestError, ConfigError, NarrationError, AudioToolError, RenderError) as exc:
+        _fail(str(exc))
+    _warn(result["warnings"])
+    typer.echo(
+        f"Wrote {result['file']}: {result['width']} × {result['height']} at {result['fps']:g} fps, "
+        f"{result['frames']} frames, {result['duration_ms'] / 1000:.2f} s, "
+        f"{result['scenes']} scene(s). Checked with FFprobe."
     )

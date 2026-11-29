@@ -1,6 +1,6 @@
 # Agent notes for Storyrig
 
-Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and phases. Phases 1 to 3 (narration, captions, timeline, agent skill) are implemented; do not build later phases unless asked.
+Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and phases. Phases 1 to 3 (narration, captions, timeline, agent skill) are implemented. Phase 4 is in progress: `render` exists; caption burn-in, `build` and `new` do not. Do not build Phase 5 unless asked.
 
 ## Rules
 
@@ -11,6 +11,7 @@ Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and p
 - Never replace an approved take without `--replace-approved`, and never revoke an approval unless asked.
 - Keep the CLI and the Python API on the same functions. Every command must work without an LLM.
 - Create modules only when their functionality is implemented.
+- Never stretch, speed up or slow down a visual. Report every pad, crop, hold or cut as a warning.
 - Keep time in integer milliseconds. Derive offsets and frames from absolute positions, never by summing rounded durations.
 
 ## Commands
@@ -33,6 +34,7 @@ uv run storyrig doctor
 - `src/storyrig/approval.py`: approval lock on takes a human has accepted
 - `src/storyrig/audio.py`: FFmpeg and FFprobe helpers
 - `src/storyrig/captions.py`: caption segmentation, SRT, WebVTT and JSON
+- `src/storyrig/render.py`: FFmpeg video assembly and FFprobe checks
 - `src/storyrig/timeline.py`: renderer-neutral timeline and frame conversion
 - `src/storyrig/cli.py`: Typer CLI
 - `src/storyrig/presets/`: built-in presets, packaged with the wheel

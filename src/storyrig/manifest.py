@@ -21,10 +21,18 @@ class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+Fit = Literal["contain", "cover"]
+
+
 class Video(_Model):
     width: int = Field(default=1080, gt=0)
     height: int = Field(default=1920, gt=0)
     fps: float = Field(default=30, gt=0)
+    # How `storyrig render` places a visual whose shape differs from the frame:
+    # `contain` pads it, `cover` crops it to fill. Nothing is ever stretched.
+    fit: Fit = "contain"
+    # Padding color for `contain`, as #RRGGBB.
+    background: str = Field(default="#000000", pattern=r"^#[0-9A-Fa-f]{6}$")
 
 
 class PronunciationDictionary(_Model):
@@ -67,6 +75,8 @@ class Scene(_Model):
     # Optional caption text when the written form differs from the spoken form.
     display_text: str | None = None
     visual: str | None = None
+    # Overrides video.fit for this scene.
+    fit: Fit | None = None
     pause_after_s: float = Field(default=0, ge=0)
     # Required for silent scenes (no narration); not allowed otherwise.
     duration_s: float | None = Field(default=None, gt=0)
