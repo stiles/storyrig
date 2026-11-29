@@ -19,11 +19,12 @@ storyrig captions production.yaml             # free
 storyrig timeline production.yaml             # free
 storyrig capture production.yaml              # free: clips of scenes drawn by .html pages
 storyrig render production.yaml [--captions]  # free: video.mp4 from each scene's visual
+storyrig preview production.yaml              # free: frames under TikTok's interface
 ```
 
 If `storyrig` is not on PATH, use `uv run --project <storyrig checkout> storyrig ...` or install it with `uv tool install <storyrig checkout>`.
 
-Available commands are `doctor`, `new`, `validate`, `narrate`, `approve`, `captions`, `timeline`, `capture`, `render` and `build`.
+Available commands are `doctor`, `new`, `validate`, `narrate`, `approve`, `captions`, `timeline`, `capture`, `render`, `preview` and `build`.
 
 ## Rules
 

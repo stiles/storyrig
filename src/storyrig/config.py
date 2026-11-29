@@ -49,7 +49,7 @@ def _read_yaml(path: Path) -> dict[str, Any]:
 def _builtin_presets() -> dict[str, Any]:
     presets = resources.files("storyrig").joinpath("presets")
     merged: dict[str, Any] = {}
-    for name in ("voices.yaml", "captions.yaml"):
+    for name in ("voices.yaml", "captions.yaml", "safe_areas.yaml"):
         merged.update(yaml.safe_load(presets.joinpath(name).read_text(encoding="utf-8")) or {})
     return merged
 
@@ -59,6 +59,8 @@ class Config:
     defaults: dict[str, Any] = field(default_factory=dict)
     voices: dict[str, dict[str, Any]] = field(default_factory=dict)
     captions: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Parts of the frame each platform's own interface covers, for `preview`.
+    safe_areas: dict[str, dict[str, Any]] = field(default_factory=dict)
     cache_dir: Path = field(default_factory=default_cache_dir)
     # Directories searched for a .env file, in order.
     dotenv_dirs: list[Path] = field(default_factory=list)
@@ -90,10 +92,15 @@ def load_config(project_dir: Path | None = None) -> Config:
     defaults: dict[str, Any] = {}
     voices: dict[str, dict[str, Any]] = {}
     captions: dict[str, dict[str, Any]] = {}
+    safe_areas: dict[str, dict[str, Any]] = {}
     cache_dir: Path | None = None
     for layer in layers:
         defaults.update(layer.get("defaults") or {})
-        for kind, target in (("voices", voices), ("captions", captions)):
+        for kind, target in (
+            ("voices", voices),
+            ("captions", captions),
+            ("safe_areas", safe_areas),
+        ):
             for alias, preset in (layer.get(kind) or {}).items():
                 if not isinstance(preset, dict):
                     raise ConfigError(f"Preset '{alias}' under `{kind}` must be a mapping.")
@@ -108,6 +115,7 @@ def load_config(project_dir: Path | None = None) -> Config:
         defaults=defaults,
         voices=voices,
         captions=captions,
+        safe_areas=safe_areas,
         cache_dir=cache_dir or default_cache_dir(),
         dotenv_dirs=dotenv_dirs,
     )

@@ -20,6 +20,7 @@ Phases 1 to 4 (narration, captions, timeline, the agent skill and video assembly
 | `storyrig timeline` | Available |
 | `storyrig capture` | Available; needs the `capture` extra and a browser |
 | `storyrig render` | Available |
+| `storyrig preview` | Available |
 | `storyrig build` | Available |
 | `storyrig new` | Available |
 
@@ -259,6 +260,32 @@ A manifest can override `font_size` and `position` under `captions` for one stor
 Storyrig does not know what your visuals look like. The default position keeps captions above the lower fifth of the frame, which may sit on top of a chart; look at the video and move `position` to a clear band. A line too wide for the margins is drawn as is and reported, never shrunk: lower `max_line_chars` or `font_size`.
 
 Captions are drawn with Pillow, so burn-in does not depend on how your FFmpeg was built.
+
+## Safe-area preview
+
+```bash
+storyrig preview production.yaml [--platform tiktok] [--output-dir DIR]
+```
+
+`preview` pulls one frame per scene from the rendered `video.mp4` and shades the parts of the frame the platform's own interface covers. It writes `output/preview/<scene>.png` and `output/preview/contact.png`, a sheet of all of them. Each scene is sampled in the middle of its last caption, when an animated scene has drawn most of what it will draw, and that caption's box is outlined in yellow whether or not captions are burned in.
+
+Captions that land under the interface are also reported as warnings, so the check works without anyone looking at the images. Run `render` first; `preview` refuses a video that no longer matches the timeline.
+
+The one built-in platform is `tiktok`. Its boxes were measured on posted photo carousels; the video feed has not been measured, so treat them as a starting point. Add or correct platforms under `safe_areas:` in the user config or in `storyrig.yaml` beside the manifest, and set `defaults.platform` there to change the default:
+
+```yaml
+# storyrig.yaml
+defaults:
+  platform: tiktok
+safe_areas:
+  tiktok:
+    reference: [1080, 1920]   # the frame size the boxes were measured on
+    covered:
+      - name: search bar
+        box: [0, 0, 1080, 320]   # left, top, right, bottom
+```
+
+A platform defined in `storyrig.yaml` replaces the built-in one's `covered` list as a whole.
 
 ## Build and new
 

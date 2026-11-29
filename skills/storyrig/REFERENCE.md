@@ -91,6 +91,7 @@ Changing a voice or its settings changes the cache key, so every scene is synthe
 | `storyrig captions M` | Free | Needs a current narration. |
 | `storyrig timeline M` | Free | Needs a current narration. |
 | `storyrig capture M [ID ...]` | Free | Captures scenes whose visual is an `.html` page. Reuses current clips; `--force` recaptures. Needs `storyrig[capture]` and a browser. |
+| `storyrig preview M` | Free | After `render`: one frame per scene with the platform's interface shaded, in `preview/`, plus `contact.png`. Warns when captions land under the interface. `--platform` picks from `safe_areas` in the config (built in: `tiktok`, measured on photo posts, not video). |
 | `storyrig build M` | Paid on misses | `narrate`, `captions`, `timeline`, `capture` if needed, then `render` if any scene has a visual. `--offline` makes it free or fail. |
 | `storyrig render M` | Free | Needs a current narration and a visual for every scene. Writes `video.mp4`. `--captions` burns captions in. |
 
@@ -109,6 +110,7 @@ output/
 ├── timeline.json                what a renderer reads
 ├── captures/<id>.mp4            from `capture`: one clip per HTML scene
 ├── video.mp4                    from `render`: one visual per scene, cut to the timeline
+├── preview/<id>.png, contact.png  from `preview`: frames with the platform's interface shaded
 ├── approvals.json               takes the user approved; narrate will not replace them
 └── build-report.json            settings, cache hits, usage, warnings
 ```

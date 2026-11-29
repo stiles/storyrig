@@ -120,6 +120,39 @@ def _load_font(look: CaptionLook) -> ImageFont.FreeTypeFont:
         raise NarrationError(f"Cannot load caption font {look.font}: {exc}") from exc
 
 
+def _strip(captions: list[dict[str, Any]], look: CaptionLook, height: int) -> tuple[int, int, int]:
+    """Line height, strip height and top edge of the band every cue is drawn in."""
+    pad = look.stroke_width + 2
+    line_height = round(look.font_size * look.line_spacing)
+    most_lines = max((len(c["lines"]) for c in captions), default=1)
+    strip_height = most_lines * line_height + 2 * pad
+    strip_height += strip_height % 2
+    top = round(height * look.position - strip_height / 2)
+    return line_height, strip_height, max(0, min(top, height - strip_height))
+
+
+def caption_boxes(
+    captions: list[dict[str, Any]], look: CaptionLook, *, width: int, height: int
+) -> dict[int, tuple[int, int, int, int]]:
+    """Where each cue's text lands in the frame, as (left, top, right, bottom) pixels."""
+    font = _load_font(look)
+    line_height, strip_height, top = _strip(captions, look, height)
+    draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+    boxes = {}
+    for cue in captions:
+        text_width = max(draw.textlength(line, font=font) for line in cue["lines"])
+        half_width = text_width / 2 + look.stroke_width
+        half_height = len(cue["lines"]) * line_height / 2
+        middle = top + strip_height / 2
+        boxes[cue["index"]] = (
+            round(width / 2 - half_width),
+            round(middle - half_height),
+            round(width / 2 + half_width),
+            round(middle + half_height),
+        )
+    return boxes
+
+
 def draw_captions(
     captions: list[dict[str, Any]], look: CaptionLook, *, width: int, height: int, folder: Path
 ) -> dict[str, Any]:
@@ -129,13 +162,7 @@ def draw_captions(
     blank strip for the gaps, and warnings for lines too wide for the margins.
     """
     font = _load_font(look)
-    pad = look.stroke_width + 2
-    line_height = round(look.font_size * look.line_spacing)
-    most_lines = max((len(c["lines"]) for c in captions), default=1)
-    strip_height = most_lines * line_height + 2 * pad
-    strip_height += strip_height % 2
-    top = round(height * look.position - strip_height / 2)
-    top = max(0, min(top, height - strip_height))
+    line_height, strip_height, top = _strip(captions, look, height)
     safe_width = width * (1 - 2 * look.margin)
     warnings: list[str] = []
 

@@ -1,6 +1,6 @@
 # Agent notes for Storyrig
 
-Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and phases. Phases 1 to 4 (narration, captions, timeline, agent skill, video assembly) are implemented, except Phase 4's safe-area preview and branding presets. From Phase 5, capture of animated HTML scenes is implemented because a real production needed it; do not build the rest of Phase 5 unless asked.
+Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and phases. Phases 1 to 4 (narration, captions, timeline, agent skill, video assembly) are implemented, except Phase 4's branding presets, which were dropped: brand lives in each project. From Phase 5, capture of animated HTML scenes is implemented because a real production needed it; do not build the rest of Phase 5 unless asked.
 
 ## Rules
 
@@ -38,6 +38,7 @@ uv run storyrig doctor
 - `src/storyrig/capture.py`: frame-by-frame capture of HTML scenes with a headless browser (optional `capture` extra)
 - `src/storyrig/captions.py`: caption segmentation, SRT, WebVTT and JSON
 - `src/storyrig/overlay.py`: caption images for burn-in, drawn with Pillow
+- `src/storyrig/preview.py`: frames of the rendered video under a platform's interface
 - `src/storyrig/render.py`: FFmpeg video assembly and FFprobe checks
 - `src/storyrig/timeline.py`: renderer-neutral timeline and frame conversion
 - `src/storyrig/cli.py`: Typer CLI

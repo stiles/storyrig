@@ -13,6 +13,7 @@ from storyrig.captions import write_captions  # noqa: E402
 from storyrig.capture import capture  # noqa: E402
 from storyrig.manifest import Manifest, ManifestError, load_manifest  # noqa: E402
 from storyrig.narration import NarrationError, narrate, plan_narration  # noqa: E402
+from storyrig.preview import preview  # noqa: E402
 from storyrig.render import render_video  # noqa: E402
 from storyrig.timeline import write_timeline  # noqa: E402
 
@@ -28,6 +29,7 @@ __all__ = [
     "narrate",
     "new_production",
     "plan_narration",
+    "preview",
     "render_video",
     "write_captions",
     "write_timeline",

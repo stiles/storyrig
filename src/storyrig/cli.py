@@ -25,6 +25,7 @@ from storyrig.narration import (
     plan_narration,
     resolve_output_dir,
 )
+from storyrig.preview import preview
 from storyrig.render import RenderError, render_video
 from storyrig.timeline import write_timeline
 
@@ -336,6 +337,30 @@ def render_command(
         f"{result['frames']} frames, {result['duration_ms'] / 1000:.2f} s, "
         f"{result['scenes']} scene(s), {result['captions_burned_in']} caption(s) burned in. "
         "Checked with FFprobe."
+    )
+
+
+@app.command(name="preview")
+def preview_command(
+    manifest: ManifestArg,
+    platform: Annotated[
+        str | None,
+        typer.Option(
+            "--platform",
+            help="Whose interface to draw [default: defaults.platform in the config, or tiktok].",
+        ),
+    ] = None,
+    output_dir: OutputDirOption = None,
+) -> None:
+    """Show where a platform's interface covers the rendered video."""
+    try:
+        result = preview(manifest, platform=platform, output_dir=output_dir)
+    except _RENDER_ERRORS as exc:
+        _fail(str(exc))
+    _warn(result["warnings"])
+    typer.echo(
+        f"Wrote {len(result['frames'])} {result['platform']} preview(s), one per scene. "
+        f"Start with {result['contact_sheet']}"
     )
 
 

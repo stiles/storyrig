@@ -1,0 +1,19 @@
+# Parts of the frame a platform's own interface draws over, used by
+# `storyrig preview`. Override or add platforms under `safe_areas:` in the user
+# config or in storyrig.yaml beside the manifest.
+#
+# `reference` is the frame size the boxes were measured on; they are scaled to
+# the video's size. Each box is [left, top, right, bottom] in reference pixels.
+safe_areas:
+  # Measured on phone screenshots of posted TikTok photo carousels (Oct. and
+  # Nov. 2026). The video feed lays its caption and buttons out differently and
+  # has not been measured, so treat these as a starting point for video.
+  tiktok:
+    reference: [1080, 1920]
+    covered:
+      - name: search bar
+        box: [0, 0, 1080, 320]
+      - name: button rail
+        box: [928, 1140, 1080, 1708]
+      - name: caption panel
+        box: [0, 1708, 1080, 1920]
