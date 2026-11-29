@@ -230,6 +230,38 @@ Acceptance: render a 1080 × 1920 MP4 with synchronized narration and captions; 
 
 Evaluate reusable animated chart/map components, Remotion adapters, alternate speech providers, preview UI, background music, multilingual narration and additional aspect ratios. Add only when real productions demonstrate a need. Respect licensing for fonts, music, visuals and voices.
 
+## Field notes: LA earthquake story (Nov. 29, 2026)
+
+First data story built end to end with Storyrig from a separate repo (`~/code/quakes`): five scenes, about 85 seconds, charts and maps drawn by the project's own Matplotlib renderer and animated to word timing. The cut that was published used a recorded human read, not synthesized narration. What that run showed, and the work it suggests:
+
+### What worked
+
+- The cache made going back free. After three rejected voice experiments, restoring the original manifest returned the first take byte for byte with zero billable characters.
+- The per-scene dry run caught a manifest mistake. A bad edit left a stray line in one scene; the dry run showed one scene at 428 characters when 255 were expected, before any request was made.
+- Word-keyed cues held up through four re-narrations and a human read. The project's renderer looks up each reveal by the spoken word and stops if the word is missing, so retimed audio needed no manual changes.
+- The project-owned renderer pattern (read `timeline.json`, write one clip per scene, hand the clips to `render`) kept the charts identical between stills and video.
+
+### Gaps to close
+
+- **No path for recorded audio.** The author preferred their own read to the cloned voice. Using it meant leaving Storyrig: local Whisper transcription for word times, a hand-built `timeline.json`, and a direct FFmpeg mux in place of `render`. No captions exist for that cut. Add a command that takes a recording plus the manifest, aligns it locally and writes the same narration, caption and timeline outputs. It must tolerate ad-libs (the read added and changed a few words) and trim leading and trailing silence.
+- **Word times are absolute in `timeline.json` but scene-relative for HTML scenes.** A renderer reading the timeline treated them as scene-relative and four of five scenes rendered with no animation, without an error. Either add scene-relative times alongside the absolute ones or say this at the top of the timeline section, with the subtraction shown.
+- **No way to audition a voice change.** Trying new settings re-synthesized the whole piece each time. Add a one-scene or few-scene audition that writes to its own folder, compares settings side by side and leaves the current take alone. `context: adjacent` cannot be judged on a single scene, so an audition needs at least the scene's neighbors.
+- **Takes are overwritten.** Each `narrate` replaced the previous audio and alignment, so comparing takes meant copying files by hand, and an earlier take's word timing was lost. Keep named takes, or archive the outgoing one automatically.
+- **Nothing flags odd pacing.** Stability 0.3 produced mid-phrase pauses (0.28 s between "magnitude" and "5") that were only found by listening. After `narrate`, report gaps between words inside a sentence that exceed about 250 ms.
+- **No timing before narration.** Animated visuals need word times, which need paid audio, so layout was checked with a project-side placeholder timeline. Offer a clearly labeled placeholder timeline for previews, and treat missing visuals as expected until narration exists instead of warning on every command.
+- **Default caption position lands on the chart.** At 0.7 of frame height, burned-in captions cover visuals laid out for the platform-safe area, so captions were left off. The safe-area presets are also measured on photo posts, not video.
+
+### Voice findings
+
+- For the author's cloned voice, the default `documentary` preset (stability 0.5, style 0.3, no context) was preferred over every looser variant. Stability 0.3 with style 0.45 and adjacent context added pauses; stability 0.4 with numerals spelled out in `spoken_text` removed the pauses but the read was still rejected.
+- A bare numeral after "magnitude" drew a hesitation; spelling it for the voice fixed that one stumble.
+- With `spoken_text` set, the timeline's words carried the spoken form ("five"). Which form the caption files show was not checked; confirm and document it.
+
+### Skill guidance to add
+
+- For a developing story, numbers lock when the narration is paid for. Write lines that survive a data refresh ("in less than a day") or record the as-of time in `notes`, and recheck every figure before narrating.
+- Suggest script edits or a short audition before changing voice settings for a whole piece, and keep the previous take so reverting is free.
+
 ## Non-goals for the MVP
 
 No automatic story research, LLM dependency, video generation model, social publishing, cloud orchestration, database, GUI or replacement for existing graphics pipelines. No requirement to implement every proposed command before shipping narration and timing.
