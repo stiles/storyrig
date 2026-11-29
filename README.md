@@ -2,13 +2,13 @@
 
 *Different stories. Same rig.*
 
-Storyrig is an open-source, local-first production toolkit for narrated videos, data stories and visual explainers. It turns a script into speech, captions and a frame-accurate timeline, and caches every result so the same text is never paid for twice. It can also assemble the stills or clips you supply into a video cut to that timeline.
+Storyrig is an open-source, local-first production toolkit for narrated videos, data stories and visual explainers. It turns a script into speech, captions and a frame-accurate timeline, and caches every result so the same text is never paid for twice. It can also assemble the stills, clips or animated HTML scenes you supply into a video cut to that timeline.
 
 It is not a video editor and it does not draw. Your project makes its own visuals, and can keep its own rendering pipeline.
 
 ## Status
 
-Phases 1 to 4 (narration, captions, timeline, the agent skill and video assembly) are implemented. See [PLANNING.md](PLANNING.md) for the full roadmap.
+Phases 1 to 4 (narration, captions, timeline, the agent skill and video assembly) are implemented, plus capture of animated HTML scenes. See [PLANNING.md](PLANNING.md) for the full roadmap.
 
 | Command | Status |
 | --- | --- |
@@ -18,6 +18,7 @@ Phases 1 to 4 (narration, captions, timeline, the agent skill and video assembly
 | `storyrig approve` | Available |
 | `storyrig captions` | Available |
 | `storyrig timeline` | Available |
+| `storyrig capture` | Available; needs the `capture` extra and a browser |
 | `storyrig render` | Available |
 | `storyrig build` | Available |
 | `storyrig new` | Available |
@@ -27,6 +28,7 @@ Phases 1 to 4 (narration, captions, timeline, the agent skill and video assembly
 - Python 3.11 or newer and [uv](https://docs.astral.sh/uv/)
 - FFmpeg and FFprobe on your `PATH` (`brew install ffmpeg`)
 - An ElevenLabs API key, needed only when synthesizing new audio
+- For animated HTML scenes only: the `capture` extra (`uv tool install 'storyrig[capture] @ git+https://github.com/stiles/storyrig'`) and Google Chrome, or `playwright install chromium`
 
 ## Quickstart
 
@@ -84,7 +86,7 @@ Scene fields:
 
 - `narration`: the approved script text. `spoken_text` optionally replaces it for synthesis, for pronunciation fixes; captions still show `narration`. `display_text` optionally sets the caption text explicitly.
 - `pause_after_s`: silence after the scene. `duration_s`: length of a silent scene.
-- `visual`: the still or clip for the scene. `fit` optionally overrides `video.fit` for it.
+- `visual`: the still, clip or `.html` page for the scene. `fit` optionally overrides `video.fit` for it. `data` names a JSON file handed to an `.html` page.
 - `notes`, `sources`: carried for your records.
 
 Caption fields: `enabled`, `preset`, `max_line_chars`, `max_lines`, and for `render`: `burn_in`, `font_size` and `position`.
@@ -185,6 +187,40 @@ Writes `timeline.json`, a renderer-neutral description of the production with th
 
 Times are integer milliseconds. Frame numbers are computed from absolute positions as `floor(ms × fps / 1000 + 0.5)`, with exclusive end frames, so consecutive scenes always meet on the same frame and rounding never accumulates.
 
+## Animated scenes
+
+```bash
+storyrig capture production.yaml [SCENE_ID ...] [--force] [--output-dir DIR]
+```
+
+A scene's `visual` can be an HTML page that draws the scene itself: a chart whose bars grow as they are named, a map that pans, a number that counts up. The page stays in your project and uses your own CSS, fonts and chart code. Storyrig's part is the clock.
+
+The page defines one function, and optionally a second:
+
+```js
+// Required. Draw the scene exactly as it looks `ms` milliseconds after it starts.
+window.renderAt = (ms) => { /* set attributes, redraw the canvas */ };
+
+// Optional. Called once before the first frame.
+window.setup = ({ scene, video, data }) => {
+  // scene.words:    [{text, start_ms, end_ms}], from the scene's start
+  // scene.captions: [{lines, start_ms, end_ms}]
+  // scene.duration_ms, scene.audio_end_ms, scene.duration_frames, scene.text
+  // video:          {width, height, fps}
+  // data:           the scene's `data` JSON file, or null
+};
+```
+
+`capture` opens the page in a headless browser at the video's size, asks for each frame of the scene by its exact time and screenshots it. The clip in `output/captures/` has exactly the scene's frame count, and `render` uses it in place of the page.
+
+- **Draw from the time you are given.** `renderAt(ms)` must produce the same picture every time for the same `ms`. Compute positions and colors from `ms`; do not use CSS transitions, `setTimeout` or `requestAnimationFrame`, which run on the browser's clock, not the video's. It may return a promise, and Storyrig waits for it.
+- **Cue from the words.** Look up when a word is spoken in `scene.words` and start the motion there. A new take of the narration then moves every cue with it. A hard-coded time goes stale.
+- **A clip is reused** while its page, its data file and the scene's timing are unchanged. Storyrig cannot see other files the page loads (scripts, stylesheets, images), so after changing one of those, pass `--force`.
+- `render` refuses to run against a missing or out-of-date capture, and `build` captures before it renders.
+- Web fonts are awaited before the first frame. Pages are loaded from disk; anything they fetch from the network makes the result depend on the network.
+
+[examples/motion-scene](examples/motion-scene/) is a working scene: two bar charts timed to their narration, in plain SVG and JavaScript.
+
 ## Render
 
 ```bash
@@ -194,6 +230,7 @@ storyrig render production.yaml [--output-dir DIR] [--captions | --no-captions]
 Writes `video.mp4` (H.264 and AAC) from the narration already built and each scene's `visual`. It makes no provider request. Every scene needs a visual that exists; a scene without one stops the render with a list of what is missing.
 
 - **Timing:** each scene is shown for exactly its frame count in the timeline, so scene changes land on the same frames `timeline.json` reports. `narration.wav` is the audio track.
+- **HTML pages** are shown through their captured clip (see [Animated scenes](#animated-scenes)).
 - **Stills** (PNG, JPEG, WebP) are held for the scene. **Clips** (MP4, MOV, WebM) play from their start at normal speed, without their own sound. A clip shorter than its scene holds its last frame; a longer one is cut at the scene's end. Both are reported as warnings. Nothing is sped up or slowed down.
 - **Fit:** a visual that is not the frame's shape is padded with `video.background` (`fit: contain`, the default) or cropped to fill (`fit: cover`). Set `fit` under `video`, or on one scene. Either way the command tells you which visuals were affected. Nothing is stretched.
 - **Checks:** the file is encoded beside its destination and inspected with FFprobe: size, frame rate, exact frame count, and audio length to within one frame or 50 ms, whichever is larger. Only then does it replace an existing `video.mp4`.
@@ -232,7 +269,7 @@ storyrig build production.yaml [--output-dir DIR] [--offline] [--captions | --no
 
 `new` writes a `production.yaml` to fill in, in a new folder named after the ID. Its narration is placeholder text; replace it before synthesizing. It never overwrites an existing manifest.
 
-`build` runs `narrate`, `captions`, `timeline` and `render` in order and stops at the first failure. It is paid for any scene not in the cache, exactly as `narrate` is, and prints the same per-scene plan first; use `storyrig narrate --dry-run` to see the cost without spending, or `--offline` to refuse new synthesis. The video is rendered when at least one scene has a visual and skipped for a narration-only manifest. Approved takes are protected as usual. `--force`, `--regenerate`, `--replace-approved` and `--prune` belong to `narrate`.
+`build` runs `narrate`, `captions`, `timeline`, `capture` (when a scene has an `.html` visual) and `render` in order and stops at the first failure. It is paid for any scene not in the cache, exactly as `narrate` is, and prints the same per-scene plan first; use `storyrig narrate --dry-run` to see the cost without spending, or `--offline` to refuse new synthesis. The video is rendered when at least one scene has a visual and skipped for a narration-only manifest. Approved takes are protected as usual. `--force`, `--regenerate`, `--replace-approved` and `--prune` belong to `narrate`.
 
 ## Voices and configuration
 
@@ -272,7 +309,7 @@ Only failures where the request certainly was not processed (rate limiting, conn
 
 ## Using it from another project
 
-Storyrig does not draw. A project makes its own visuals and keeps a `production.yaml` beside its story. If one still or clip per scene is enough, `storyrig render` assembles the video. A project with its own video pipeline reads `timeline.json` instead to learn when each scene starts.
+Storyrig does not draw. A project makes its own visuals and keeps a `production.yaml` beside its story. If one still, clip or HTML scene per scene is enough, `storyrig render` assembles the video. A project with its own video pipeline reads `timeline.json` instead to learn when each scene starts.
 
 - **Slides or stills:** hold each scene's image from its `start_frame` to its `end_frame`, with `narration.wav` as the audio track.
 - **Animated charts or maps:** start each scene's animation at its `start_ms` and trigger reveals from the word timing.
@@ -346,6 +383,7 @@ The key is read from the environment or from a `.env` file at the repository roo
 - Words are split on whitespace, so languages written without spaces produce one long word per phrase.
 - `narration.mp3` carries a few tens of milliseconds of encoder padding at the end. `narration.wav` matches the timeline exactly.
 - `render` does not mix music, keep a clip's own sound or add transitions. It holds or plays one visual per scene.
+- `capture` takes about as long as the scene runs for a simple SVG page; heavier pages are slower. It has been tried on charts, not on maps.
 - Burned-in captions show a whole cue at a time. There is no word-by-word highlight, background box or right-to-left shaping.
 - The approval lock covers scene audio in the output directory it was recorded in. A scene that is not approved is replaced when it changes, and the replacement is listed in the build report warnings.
 

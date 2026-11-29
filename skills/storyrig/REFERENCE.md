@@ -35,7 +35,8 @@ scenes:
 | `narration` | The approved script text. Shown in captions. |
 | `spoken_text` | Sent to the voice instead of `narration`, to fix pronunciation. Captions still show `narration`. |
 | `display_text` | Explicit caption text, when it should differ from both. |
-| `visual` | Path to the image or clip for this scene. Carried into the timeline and used by `render`. |
+| `visual` | Path to the image, clip or `.html` page for this scene. Carried into the timeline and used by `render`. |
+| `data` | JSON file handed to an `.html` visual. Not allowed with other visuals. |
 | `fit` | `contain` (pad) or `cover` (crop) for this scene's visual in `render`. Defaults to `video.fit`, which defaults to `contain`. |
 | `pause_after_s` | Silence after the scene. Half a second or so reads as a slide change. |
 | `duration_s` | Length of a silent scene. Not allowed with `narration`. |
@@ -89,7 +90,8 @@ Changing a voice or its settings changes the cache key, so every scene is synthe
 | `storyrig narrate M --replace-approved` | Paid on misses | The only way to replace an approved take. Drops its approval. User's call. |
 | `storyrig captions M` | Free | Needs a current narration. |
 | `storyrig timeline M` | Free | Needs a current narration. |
-| `storyrig build M` | Paid on misses | `narrate`, `captions`, `timeline`, then `render` if any scene has a visual. `--offline` makes it free or fail. |
+| `storyrig capture M [ID ...]` | Free | Captures scenes whose visual is an `.html` page. Reuses current clips; `--force` recaptures. Needs `storyrig[capture]` and a browser. |
+| `storyrig build M` | Paid on misses | `narrate`, `captions`, `timeline`, `capture` if needed, then `render` if any scene has a visual. `--offline` makes it free or fail. |
 | `storyrig render M` | Free | Needs a current narration and a visual for every scene. Writes `video.mp4`. `--captions` burns captions in. |
 
 All take `--output-dir DIR` (default `output/` beside the manifest). A failed command exits nonzero and says what to do next. If a request may have been billed but failed, Storyrig does not retry; tell the user rather than rerunning.
@@ -105,6 +107,7 @@ output/
 ├── narration.json               scene offsets in integer milliseconds
 ├── captions.srt / .vtt / .json  cues; the JSON has per-word timing
 ├── timeline.json                what a renderer reads
+├── captures/<id>.mp4            from `capture`: one clip per HTML scene
 ├── video.mp4                    from `render`: one visual per scene, cut to the timeline
 ├── approvals.json               takes the user approved; narrate will not replace them
 └── build-report.json            settings, cache hits, usage, warnings
@@ -167,6 +170,28 @@ That build stops if the script in the project's own config and the Storyrig narr
 When one still or clip per scene is enough, `storyrig render` builds `video.mp4` itself. Stills are held; clips play at normal speed without their sound, holding the last frame if short and cut if long. A visual that is not the frame's shape is padded (`fit: contain`) or cropped (`fit: cover`), never stretched. The command checks the result with FFprobe and warns about every visual it padded, cropped, held or cut; pass those warnings on. Export visuals at the frame size (1080 × 1920 by default) to avoid them.
 
 Burned-in captions are off unless the manifest sets `captions.burn_in: true` or the command gets `--captions`. The caption preset sets the look (`font`, `font_size`, `color`, `stroke_color`, `stroke_width`, `position`, `margin`); a manifest can override `font_size` and `position` under `captions`. `position` is the center of the caption block as a fraction of frame height from the top, 0.7 by default. Storyrig cannot see the visuals, so extract a frame and check the captions do not cover a chart, label or source line; leave a clear band for them when designing slides. A line too wide for the margins is reported, not shrunk.
+
+### Animated HTML scenes
+
+Set a scene's `visual` to an `.html` page in the project, and optionally `data` to a JSON file of the figures it draws. `storyrig capture` opens the page at the video's size and asks it for every frame.
+
+```js
+window.setup = ({ scene, video, data }) => { /* build the DOM once */ };
+window.renderAt = (ms) => { /* draw the scene as it looks at ms */ };
+```
+
+`scene.words` is `[{text, start_ms, end_ms}]` in milliseconds from the scene's start; `scene.captions`, `scene.duration_ms` and `scene.audio_end_ms` use the same clock. `video` is `{width, height, fps}`.
+
+Rules for the page:
+
+- `renderAt(ms)` is a pure function of `ms`: same input, same picture. Compute every position, size, color and opacity from `ms` with easing functions. No CSS transitions or animations, no `setTimeout`, no `requestAnimationFrame`, no `Date.now()`.
+- Find cue times by looking words up in `scene.words` ("the second time 'September' is said"), and throw an error if a cue word is missing, so an edited script fails loudly instead of drifting.
+- Size the page to `video.width` × `video.height` with no scrollbars or margins.
+- Use the project's own fonts, colors and layout numbers. Keep content inside the platform-safe area.
+- Labels show real values from `data`. Do not animate a number through values the data does not contain unless it is plainly a count-up to a sourced figure.
+- Load scripts and data from files beside the page, not from the network. After changing a file the page loads, run `storyrig capture --force`; only the page and its `data` file are tracked.
+
+`render` refuses a missing or stale capture and names the scene; `build` captures first. `examples/motion-scene/` in the Storyrig repository is a complete page to copy from.
 
 ## Limits
 

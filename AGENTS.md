@@ -1,6 +1,6 @@
 # Agent notes for Storyrig
 
-Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and phases. Phases 1 to 4 (narration, captions, timeline, agent skill, video assembly) are implemented, except Phase 4's safe-area preview and branding presets. Do not build Phase 5 unless asked.
+Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and phases. Phases 1 to 4 (narration, captions, timeline, agent skill, video assembly) are implemented, except Phase 4's safe-area preview and branding presets. From Phase 5, capture of animated HTML scenes is implemented because a real production needed it; do not build the rest of Phase 5 unless asked.
 
 ## Rules
 
@@ -11,6 +11,7 @@ Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and p
 - Never replace an approved take without `--replace-approved`, and never revoke an approval unless asked.
 - Keep the CLI and the Python API on the same functions. Every command must work without an LLM.
 - Create modules only when their functionality is implemented.
+- Captured scenes are a pure function of time. Never capture by playing a page in real time.
 - Never stretch, speed up or slow down a visual. Report every pad, crop, hold or cut as a warning.
 - Keep time in integer milliseconds. Derive offsets and frames from absolute positions, never by summing rounded durations.
 
@@ -18,7 +19,7 @@ Read [PLANNING.md](PLANNING.md) first. It is the source of truth for scope and p
 
 ```bash
 uv sync
-uv run pytest
+uv run pytest                  # capture tests need Chrome, or `uv run playwright install chromium`
 uv run ruff check . && uv run ruff format .
 uv run storyrig doctor
 ```
@@ -34,6 +35,7 @@ uv run storyrig doctor
 - `src/storyrig/narration.py`: planning, synthesis, audio assembly and output files
 - `src/storyrig/approval.py`: approval lock on takes a human has accepted
 - `src/storyrig/audio.py`: FFmpeg and FFprobe helpers
+- `src/storyrig/capture.py`: frame-by-frame capture of HTML scenes with a headless browser (optional `capture` extra)
 - `src/storyrig/captions.py`: caption segmentation, SRT, WebVTT and JSON
 - `src/storyrig/overlay.py`: caption images for burn-in, drawn with Pillow
 - `src/storyrig/render.py`: FFmpeg video assembly and FFprobe checks

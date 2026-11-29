@@ -15,6 +15,7 @@ from storyrig.approval import approval_conflicts, approve, load_approvals
 from storyrig.audio import AudioToolError
 from storyrig.build import build, new_production, templates
 from storyrig.captions import write_captions
+from storyrig.capture import CaptureError, capture
 from storyrig.config import ConfigError, load_config, user_config_dir
 from storyrig.manifest import ManifestError, load_manifest, manifest_warnings
 from storyrig.narration import (
@@ -40,6 +41,16 @@ OutputDirOption = Annotated[
         "--output-dir", "-o", help="Output directory [default: output/ beside the manifest]."
     ),
 ]
+
+
+_RENDER_ERRORS = (
+    ManifestError,
+    ConfigError,
+    NarrationError,
+    AudioToolError,
+    CaptureError,
+    RenderError,
+)
 
 
 def _fail(message: str) -> None:
@@ -317,7 +328,7 @@ def render_command(
     """Assemble video.mp4 from built narration and the manifest's visuals."""
     try:
         result = render_video(manifest, output_dir=output_dir, burn_captions=captions)
-    except (ManifestError, ConfigError, NarrationError, AudioToolError, RenderError) as exc:
+    except _RENDER_ERRORS as exc:
         _fail(str(exc))
     _warn(result["warnings"])
     typer.echo(
@@ -325,6 +336,32 @@ def render_command(
         f"{result['frames']} frames, {result['duration_ms'] / 1000:.2f} s, "
         f"{result['scenes']} scene(s), {result['captions_burned_in']} caption(s) burned in. "
         "Checked with FFprobe."
+    )
+
+
+@app.command(name="capture")
+def capture_command(
+    manifest: ManifestArg,
+    scenes: Annotated[
+        list[str] | None,
+        typer.Argument(metavar="[SCENE_ID]...", help="Scenes to capture [default: all HTML]."),
+    ] = None,
+    force: Annotated[
+        bool, typer.Option("--force", help="Capture again even if the clip looks current.")
+    ] = False,
+    output_dir: OutputDirOption = None,
+) -> None:
+    """Capture scenes drawn by HTML pages into clips, frame by frame."""
+    try:
+        result = capture(manifest, scenes=scenes, force=force, output_dir=output_dir)
+    except _RENDER_ERRORS as exc:
+        _fail(str(exc))
+    if not result["captured"] and not result["reused"]:
+        typer.echo("No scene in this manifest has an .html visual; nothing to capture.")
+        return
+    typer.echo(
+        f"Captured {len(result['captured'])} scene(s), {result['frames']} frame(s); "
+        f"{len(result['reused'])} already current. Clips are in {result['output_dir']}/captures"
     )
 
 
@@ -347,7 +384,7 @@ def build_command(
     try:
         _echo_plan(plan_narration(manifest))
         result = build(manifest, output_dir=output_dir, offline=offline, burn_captions=captions)
-    except (ManifestError, ConfigError, NarrationError, AudioToolError, RenderError) as exc:
+    except _RENDER_ERRORS as exc:
         _fail(str(exc))
     _warn(result["warnings"])
     stages = result["stages"]
@@ -357,6 +394,11 @@ def build_command(
     )
     typer.echo(f"Captions: {stages['captions']['cues']} cue(s)")
     typer.echo(f"Timeline: {stages['timeline']['duration_frames']} frames")
+    if "capture" in stages:
+        typer.echo(
+            f"Capture: {len(stages['capture']['captured'])} HTML scene(s) captured, "
+            f"{len(stages['capture']['reused'])} reused"
+        )
     if result["rendered"]:
         video = stages["render"]
         typer.echo(

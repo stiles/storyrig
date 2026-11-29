@@ -10,6 +10,7 @@ from typing import Any
 import yaml
 
 from storyrig.captions import write_captions
+from storyrig.capture import capture, is_page
 from storyrig.config import Config
 from storyrig.manifest import ManifestError, load_manifest, parse_manifest
 from storyrig.narration import narrate
@@ -30,11 +31,12 @@ def build(
     provider: Provider | None = None,
     config: Config | None = None,
 ) -> dict[str, Any]:
-    """Run narrate, captions, timeline and render, stopping at the first failure.
+    """Run narrate, captions, timeline, capture and render, stopping at the first failure.
 
     Narration is paid for any scene not in the cache, exactly as with
     ``narrate``; ``offline`` refuses instead. The video is rendered when at
     least one scene has a visual, and skipped for a narration-only manifest.
+    HTML scenes are captured first; clips that are still current are reused.
     """
     report = narrate(
         manifest_path, output_dir=output_dir, offline=offline, provider=provider, config=config
@@ -44,6 +46,8 @@ def build(
     stages["timeline"] = write_timeline(manifest_path, output_dir=output_dir, config=config)
     manifest, _ = load_manifest(manifest_path)
     has_visuals = any(scene.visual for scene in manifest.scenes)
+    if any(is_page(scene.visual) for scene in manifest.scenes):
+        stages["capture"] = capture(manifest_path, output_dir=output_dir, config=config)
     if has_visuals:
         stages["render"] = render_video(
             manifest_path, output_dir=output_dir, burn_captions=burn_captions, config=config

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from storyrig.audio import AudioToolError, _ffmpeg
+from storyrig.capture import PAGE_SUFFIXES, CaptureError, current_clip
 from storyrig.config import Config
 from storyrig.manifest import Manifest
 from storyrig.narration import NarrationError, load_narration, record_stage
@@ -95,7 +96,7 @@ def _scene_filter(
 
 
 def plan_render(
-    manifest: Manifest, manifest_path: Path, timeline: dict[str, Any]
+    manifest: Manifest, manifest_path: Path, timeline: dict[str, Any], output_dir: Path
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """Resolve each scene to a visual, a fit and a frame count. No encoding."""
     video = manifest.video
@@ -124,6 +125,14 @@ def plan_render(
         if not path.is_file():
             problems.append(f"{label}: visual not found: {scene.visual}")
             continue
+        if suffix in PAGE_SUFFIXES:
+            # An HTML scene is shown through the clip `storyrig capture` made of it.
+            try:
+                path = current_clip(manifest, manifest_path, timeline, output_dir, scene.id)
+            except (NarrationError, CaptureError) as exc:
+                problems.append(str(exc))
+                continue
+            suffix = path.suffix
         if suffix not in IMAGE_SUFFIXES | VIDEO_SUFFIXES:
             problems.append(f"{label}: unsupported visual type '{suffix}': {scene.visual}")
             continue
@@ -168,7 +177,7 @@ def plan_render(
     if problems:
         raise RenderError(
             "Cannot render:\n" + "\n".join(f"  {p}" for p in problems) + "\n"
-            "Every scene needs a `visual` that exists. Storyrig does not invent a picture."
+            "Every scene needs a `visual` that exists: a still, a clip or a captured HTML page."
         )
     if not scenes:
         raise RenderError("Cannot render: no scene is long enough to show.")
@@ -318,7 +327,7 @@ def render_video(
         raise NarrationError(
             f"{audio_path} is missing. Run `storyrig narrate` first (cached scenes cost nothing)."
         )
-    scenes, warnings = plan_render(manifest, outputs.manifest_path, timeline)
+    scenes, warnings = plan_render(manifest, outputs.manifest_path, timeline, out)
     burn = manifest.captions.burn_in if burn_captions is None else burn_captions
     if burn and not manifest.captions.enabled:
         raise RenderError("Captions are disabled in the manifest, so there is nothing to burn in.")

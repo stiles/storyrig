@@ -81,6 +81,8 @@ class Scene(_Model):
     # Optional caption text when the written form differs from the spoken form.
     display_text: str | None = None
     visual: str | None = None
+    # JSON file handed to an HTML visual's setup() as `data`.
+    data: str | None = None
     # Overrides video.fit for this scene.
     fit: Fit | None = None
     pause_after_s: float = Field(default=0, ge=0)
@@ -101,7 +103,12 @@ class Scene(_Model):
                 raise ValueError("spoken_text requires narration")
             if self.duration_s is None:
                 raise ValueError("a scene without narration needs duration_s")
-        elif self.duration_s is not None:
+        if self.data is not None and Path(self.visual or "").suffix.lower() not in (
+            ".html",
+            ".htm",
+        ):
+            raise ValueError("data is only for a scene whose visual is an .html page")
+        if self.narration is not None and self.duration_s is not None:
             raise ValueError(
                 "duration_s is only for silent scenes; narrated scenes are timed by their audio"
             )
