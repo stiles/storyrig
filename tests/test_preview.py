@@ -40,10 +40,9 @@ def test_preview_writes_one_frame_per_scene_and_a_contact_sheet(project):  # noq
     image = Image.open(out / "gap.png")
     assert image.size == (180, 320)
     # The silent green scene is sampled at its middle; the search bar is shaded red.
-    r, g, b = image.getpixel((90, 150))
-    assert g > r and g > b
-    r, g, b = image.getpixel((90, 30))
-    assert r > g
+    clear, shaded = image.getpixel((90, 150)), image.getpixel((90, 30))
+    assert clear[1] > clear[0] and clear[1] > clear[2]
+    assert shaded[0] > clear[0] + 30
 
 
 def test_sample_frame_is_the_middle_of_the_last_caption():
